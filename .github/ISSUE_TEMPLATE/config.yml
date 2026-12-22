@@ -1,0 +1,8 @@
+# Reference:
+# https://help.github.com/en/github/building-a-strong-community/configuring-issue-templates-for-your-repository#configuring-the-template-chooser
+---
+blank_issues_enabled: true  # default
+contact_links:
+  - name: Questions about the upstream librosa API
+    url: https://groups.google.com/g/librosa
+    about: For issues with the validation results, open a bug report in this repository.
