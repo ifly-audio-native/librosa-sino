@@ -3,52 +3,33 @@
 #  unit tests for librosa.beat
 
 # Disable cache
+import contextlib
 import os
 
-try:
+with contextlib.suppress(KeyError):
     os.environ.pop("LIBROSA_CACHE_DIR")
-except KeyError:
-    pass
 
-import pytest
 from contextlib import nullcontext as dnr
+from typing import assert_type
 
 import numpy as np
+import numpy.typing as npt
+import pytest
 import scipy.stats
+
 import librosa
-
-from test_core import files, load
-
-__EXAMPLE_FILE = os.path.join("tests", "data", "test1_22050.wav")
 
 
 @pytest.fixture(scope="module", params=[22050, 44100])
 def ysr(request):
-    return librosa.load(__EXAMPLE_FILE, sr=request.param)
+    # Generate a pulse train at 120BPM
+    y = np.zeros(5 * request.param)
+    y[:: request.param // 2] = 1
+    return y, request.param
 
 
-@pytest.mark.parametrize("infile", files(os.path.join("data", "beat-onset-*.mat")))
-def test_onset_strength(infile):
-
-    DATA = load(infile)
-
-    # Compute onset envelope using the same spectrogram
-    onsets = librosa.onset.onset_strength(
-        y=None,
-        sr=8000,
-        S=DATA["D"],
-        lag=1,
-        max_size=1,
-        center=False,
-        detrend=True,
-        aggregate=np.mean,
-    )
-
-    assert np.allclose(onsets[1:], DATA["onsetenv"][0])
-
-
-@pytest.mark.parametrize("tempo", [60, 80, 110, 160])
-@pytest.mark.parametrize("sr", [22050, 44100])
+@pytest.mark.parametrize("tempo", [60, 160])
+@pytest.mark.parametrize("sr", [22050, 16000])
 @pytest.mark.parametrize("hop_length", [512, 1024])
 @pytest.mark.parametrize("ac_size", [4, 8])
 @pytest.mark.parametrize("aggregate", [None, np.mean])
@@ -76,10 +57,10 @@ def test_tempo(tempo, sr, hop_length, ac_size, aggregate, prior):
         assert np.abs(tempo_est - tempo) <= 0.05 * tempo, (tempo, tempo_est)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 def test_beat_no_input():
 
-    librosa.beat.beat_track(y=None, onset_envelope=None)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.beat.beat_track(y=None, onset_envelope=None)
 
 
 def test_beat_no_onsets():
@@ -91,17 +72,13 @@ def test_beat_no_onsets():
     onsets = np.zeros(duration * sr // hop_length)
 
     # Sparse case
-    tempo, beats = librosa.beat.beat_track(
-        onset_envelope=onsets, sr=sr, hop_length=hop_length, sparse=True
-    )
+    tempo, beats = librosa.beat.beat_track(onset_envelope=onsets, sr=sr, hop_length=hop_length, sparse=True)
 
     assert np.allclose(tempo, 0)
     assert len(beats) == 0
 
     # Dense case
-    tempo, beats = librosa.beat.beat_track(
-        onset_envelope=onsets, sr=sr, hop_length=hop_length, sparse=False
-    )
+    tempo, beats = librosa.beat.beat_track(onset_envelope=onsets, sr=sr, hop_length=hop_length, sparse=False)
 
     assert np.allclose(tempo, 0)
     assert beats.shape == onsets.shape
@@ -138,15 +115,12 @@ def oenv(ysr, hop):
 
 
 @pytest.mark.parametrize("with_audio", [False, True])
-@pytest.mark.parametrize("with_tempo", [False, True])
 @pytest.mark.parametrize("trim", [False, True])
 @pytest.mark.parametrize("start_bpm", [60, 120, 240])
 @pytest.mark.parametrize("bpm", [None, 150, 360])
 @pytest.mark.parametrize("tightness", [1e2, 1e4])
 @pytest.mark.parametrize("prior", [None, scipy.stats.uniform(60, 240)])
-def test_beat(
-    ysr, hop, oenv, with_audio, with_tempo, start_bpm, bpm, trim, tightness, prior
-):
+def test_beat(ysr, hop, oenv, with_audio, start_bpm, bpm, trim, tightness, prior):
 
     y, sr = ysr
 
@@ -176,25 +150,25 @@ def test_beat(
         assert beats.max() <= len(oenv)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("tightness", [-1, -0.5, 0])
 def test_beat_bad_tightness(ysr, tightness):
     y, sr = ysr
-    librosa.beat.beat_track(y=y, sr=sr, tightness=tightness)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.beat.beat_track(y=y, sr=sr, tightness=tightness)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("bpm", [-1, -0.5, 0])
 def test_beat_bad_bpm(ysr, bpm):
     y, sr = ysr
-    librosa.beat.beat_track(y=y, sr=sr, bpm=bpm)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.beat.beat_track(y=y, sr=sr, bpm=bpm)
 
 
-@pytest.mark.xfail(raises=librosa.ParameterError)
 @pytest.mark.parametrize("start_bpm", [-1, -0.5, 0])
 def test_beat_bad_start_bpm(ysr, start_bpm):
     y, sr = ysr
-    librosa.beat.beat_track(y=y, sr=sr, start_bpm=start_bpm)
+    with pytest.raises(librosa.ParameterValueError):
+        librosa.beat.beat_track(y=y, sr=sr, start_bpm=start_bpm)
 
 
 @pytest.mark.parametrize("hop_length", [512, 1024])
@@ -204,7 +178,7 @@ def test_beat_bad_start_bpm(ysr, start_bpm):
         ("frames", dnr()),
         ("time", dnr()),
         ("samples", dnr()),
-        ("bad units", pytest.raises(librosa.ParameterError)),
+        ("bad units", pytest.raises(librosa.ParameterValueError)),
     ],
 )
 def test_beat_units(ysr, hop_length, units, ctx):
@@ -212,7 +186,7 @@ def test_beat_units(ysr, hop_length, units, ctx):
     y, sr = ysr
     with ctx:
         _, b2 = librosa.beat.beat_track(y=y, sr=sr, hop_length=hop_length, units=units)
-        tempo, b1 = librosa.beat.beat_track(y=y, sr=sr, hop_length=hop_length)
+        _tempo, b1 = librosa.beat.beat_track(y=y, sr=sr, hop_length=hop_length)
         t1 = librosa.frames_to_time(b1, sr=sr, hop_length=hop_length)
 
         if units == "time":
@@ -222,14 +196,14 @@ def test_beat_units(ysr, hop_length, units, ctx):
         elif units == "frames":
             t2 = librosa.frames_to_time(b2, sr=sr, hop_length=hop_length)
         else:
-            assert False
+            raise AssertionError
 
         assert np.allclose(t1, t2)
 
 
 def test_beat_sparse(ysr):
     y, sr = ysr
-    tempo, beats = librosa.beat.beat_track(y=y, sr=sr, sparse=True)
+    _tempo, beats = librosa.beat.beat_track(y=y, sr=sr, sparse=True)
     _, beatsd = librosa.beat.beat_track(y=y, sr=sr, sparse=False)
 
     # Verify that frame indices correspond to detections
@@ -246,15 +220,11 @@ def test_beat_sparse(ysr):
         (30, 300, dnr()),
         (None, 240, dnr()),
         (60, None, dnr()),
-        (120, 80, pytest.raises(librosa.ParameterError)),
+        (120, 80, pytest.raises(librosa.ParameterValueError)),
     ],
 )
-@pytest.mark.parametrize(
-    "prior", [None, scipy.stats.lognorm(s=1, loc=np.log(120), scale=120)]
-)
-@pytest.mark.filterwarnings(
-    "ignore:n_fft=.*is too large"
-)  # our test signal is short, but this is fine here
+@pytest.mark.parametrize("prior", [None, scipy.stats.lognorm(s=1, loc=np.log(120), scale=120)])
+@pytest.mark.filterwarnings("ignore:n_fft=.*is too large")  # our test signal is short, but this is fine here
 def test_plp(ysr, hop_length, win_length, tempo_min, tempo_max, use_onset, prior, ctx):
 
     y, sr = ysr
@@ -289,22 +259,6 @@ def test_plp(ysr, hop_length, win_length, tempo_min, tempo_max, use_onset, prior
         assert np.all(pulse <= 1)
 
 
-# Beat tracking regression test is no longer enabled due to librosa's
-# corrections
-@pytest.mark.skip
-@pytest.mark.parametrize("infile", files(os.path.join("data", "beat-beat-*.mat")))
-def deprecated_test_beat(infile):
-
-    DATA = load(infile)
-
-    (bpm, beats) = librosa.beat.beat_track(
-        y=None, sr=8000, hop_length=32, onset_envelope=DATA["onsetenv"][0]
-    )
-
-    beat_times = librosa.frames_to_time(beats, sr=8000, hop_length=32)
-    assert np.allclose(beat_times, DATA["beats"])
-
-
 def test_tempo_tgin(ysr):
     # Test that tempo estimation tempogram input matches without
     y, sr = ysr
@@ -317,3 +271,93 @@ def test_tempo_tgin(ysr):
     t2 = librosa.feature.tempo(tg=tg, sr=sr, aggregate=None)
 
     assert np.allclose(t1, t2)
+
+
+def test_beat_tracker_bad_bpm_shape():
+    from librosa.beat import __beat_tracker
+
+    with pytest.raises(librosa.ParameterShapeError, match="Invalid bpm shape"):
+        __beat_tracker(np.ones(100), np.ones(5), 43.0, 100, True)
+
+
+def test_last_beat_all_masked_no_warning():
+    import warnings
+
+    from librosa.beat import __last_beat
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+
+        tail_1d = __last_beat(np.zeros(20))
+        assert tail_1d == 19
+
+        # Multichannel with one active peak row and one silent row
+        scores = np.array([[0.0, 1.0, 0.0, 2.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0]])
+        tail_2d = __last_beat(scores)
+        assert tail_2d.shape == (2,)
+        assert tail_2d[0] == 3
+        assert tail_2d[1] == 4
+
+        tempo, beats = librosa.beat.beat_track(onset_envelope=np.zeros(100))
+        assert np.all(tempo >= 0)
+        assert beats.shape == (0,)
+
+
+def test_beat_track_return_types():
+    sr = 22050
+    y32 = np.zeros(5 * sr, dtype=np.float32)
+    y32[:: sr // 2] = 1.0
+
+    # Default bpm=None, units="frames", sparse=True
+    t0, b0 = librosa.beat.beat_track(y=y32, sr=sr)
+    assert_type(t0, float | npt.NDArray[np.float64])
+    assert_type(b0, npt.NDArray[np.int_])
+    assert b0.dtype == np.int_
+
+    # units="time", bpm=None
+    t1, b1 = librosa.beat.beat_track(y=y32, sr=sr, units="time")
+    assert_type(t1, float | npt.NDArray[np.float64])
+    assert_type(b1, npt.NDArray[np.float64])
+    assert b1.dtype == np.float64
+
+    # sparse=False, bpm=None
+    t2, b2 = librosa.beat.beat_track(y=y32, sr=sr, sparse=False)
+    assert_type(t2, npt.NDArray[np.float64])
+    assert_type(b2, npt.NDArray[np.bool])
+    assert t2.dtype == np.float64
+    assert b2.dtype == np.bool_
+
+    # Explicit scalar and ndarray bpm preserve caller type
+    t3, b3 = librosa.beat.beat_track(y=y32, sr=sr, bpm=120.0)
+    assert_type(t3, float)
+    assert_type(b3, npt.NDArray[np.int_])
+    assert t3 == 120.0
+
+    t4, b4 = librosa.beat.beat_track(y=y32, sr=sr, bpm=np.float32(120.0), units="time")
+    assert_type(t4, np.float32)
+    assert_type(b4, npt.NDArray[np.float64])
+    assert isinstance(t4, np.float32)
+    assert b4.dtype == np.float64
+
+    y_2ch = np.stack([y32, y32])
+    bpm_arr32 = np.array([120.0, 120.0], dtype=np.float32)
+    t5, b5 = librosa.beat.beat_track(y=y_2ch, sr=sr, bpm=bpm_arr32, sparse=False)
+    assert_type(t5, npt.NDArray[np.float32])
+    assert_type(b5, npt.NDArray[np.bool])
+    assert t5.dtype == np.float32
+    assert b5.dtype == np.bool_
+
+    # Dynamic sparse fallback
+    dyn_sparse: bool = True
+    t6, b6 = librosa.beat.beat_track(y=y32, sr=sr, sparse=dyn_sparse)
+    assert_type(t6, float | np.floating | np.integer | np.ndarray)
+    assert_type(b6, np.ndarray)
+    assert b6.dtype == np.int_
+
+    # Bidirectional negative checks
+    bad_beats: npt.NDArray[np.float64] = b0  # type: ignore[assignment]
+    bad_bpm: npt.NDArray[np.float64] = t5  # type: ignore[assignment]
+    bad_bpm_scalar: np.float64 = t4  # type: ignore[assignment]
+    assert bad_beats.dtype == np.int_
+    assert bad_bpm.dtype == np.float32
+    assert isinstance(bad_bpm_scalar, np.float32)

@@ -9,13 +9,10 @@ functionality currently provided by *librosa*.
 Read specific formats
 ---------------------
 
-*librosa* uses `soundfile <https://github.com/bastibe/PySoundFile>`_ and `audioread <https://github.com/beetbox/audioread>`_ for reading audio.
-As of v0.7, librosa uses `soundfile` by default, and falls back on `audioread` only when dealing with codecs unsupported by `soundfile`.
-For a list of codecs supported by `soundfile`, see the *libsndfile* `documentation <http://www.mega-nerd.com/libsndfile/>`_.
+*librosa* uses `soundfile <https://python-soundfile.readthedocs.io/en/latest/>`_ for reading audio.
+For a list of codecs supported by `soundfile`, see the *libsndfile* `documentation <https://libsndfile.github.io/libsndfile/>`_.
 
-.. warning:: audioread support is deprecated as of librosa 0.10.0, and will be removed completely in version 1.0.
-
-.. note:: See installation instruction for PySoundFile `here <https://python-soundfile.readthedocs.io/en/latest/>`_.
+.. note:: See installation instruction for soundfile `here <https://python-soundfile.readthedocs.io/en/latest/>`_.
 
 Librosa's load function is meant for the common case where you want to load an entire (fragment of a) recording into memory, but some applications require more flexibility.
 In these cases, we recommend using `soundfile` directly.
@@ -57,11 +54,14 @@ which can be iterated over as in the following example:
    frame_length = (2048 * sr) // 22050
    hop_length = (512 * sr) // 22050
 
-   # Stream the data, working on 128 frames at a time
+   # Stream the data, working on 128 frames at a time.
+   # By default, librosa.stream() resamples to sr=22050 (matching librosa.load).
+   # To preserve the file's native sampling rate, pass sr=None.
    stream = librosa.stream('path/to/file.wav',
                            block_length=128,
                            frame_length=frame_length,
-                           hop_length=hop_length)
+                           hop_length=hop_length,
+                           sr=None)
 
    chromas = []
    for y in stream:
@@ -107,19 +107,19 @@ Download and read from URL:
 .. code-block:: python
     :linenos:
 
-    import soundfile as sf
     import io
+    import urllib.request
+    import soundfile as sf
 
-    from six.moves.urllib.request import urlopen
+    url = "https://librosa.org/data/audio/snare-accelerate.ogg"
 
-    url = "https://raw.githubusercontent.com/librosa/librosa/master/tests/data/test1_44100.wav"
-
-    data, samplerate = sf.read(io.BytesIO(urlopen(url).read()))
+    with urllib.request.urlopen(url) as response:
+        data, samplerate = sf.read(io.BytesIO(response.read()))
 
 
 Write out audio files
 ---------------------
-`PySoundFile <https://python-soundfile.readthedocs.io/en/latest/>`_ provides output functionality that can be used directly with numpy array audio buffers:
+`soundfile`_ provides output functionality that can be used directly with numpy array audio buffers:
 
 .. code-block:: python
     :linenos:

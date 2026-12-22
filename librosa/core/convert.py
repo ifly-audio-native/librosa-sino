@@ -1,19 +1,32 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Unit conversion utilities"""
+
 from __future__ import annotations
+
+import warnings
+from typing import TYPE_CHECKING
+
 import numpy as np
-from . import notation
-from ..util.exceptions import ParameterError
+
+from ..exceptions import ParameterValueError
 from ..util.decorators import vectorize
-from typing import Any, Callable, Dict, Iterable, Optional, Sized, Union, overload
-from .._typing import (
-    _IterableLike,
-    _FloatLike_co,
-    _SequenceLike,
-    _ScalarOrSequence,
-    _IntLike_co,
-)
+from . import notation
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+    from typing import Any
+
+    import numpy.typing as npt
+
+    from .._typing import (
+        _Array1D,
+        _FloatLike_co,
+        _IntLike_co,
+        _IterableLike,
+        _Real,
+        _ScalarOrSequence,
+    )
+
 
 __all__ = [
     "frames_to_samples",
@@ -61,29 +74,12 @@ __all__ = [
 ]
 
 
-@overload
-def frames_to_samples(
-    frames: _IntLike_co, *, hop_length: int = 512, n_fft: Optional[int] = None
-) -> np.integer[Any]:
-    ...
-
-
-@overload
-def frames_to_samples(
-    frames: _SequenceLike[_IntLike_co],
-    *,
-    hop_length: int = 512,
-    n_fft: Optional[int] = None,
-) -> np.ndarray:
-    ...
-
-
 def frames_to_samples(
     frames: _ScalarOrSequence[_IntLike_co],
     *,
     hop_length: int = 512,
-    n_fft: Optional[int] = None,
-) -> Union[np.integer[Any], np.ndarray]:
+    n_fft: int | None = None,
+) -> np.int_ | npt.NDArray[np.int_]:
     """Convert frame indices to audio sample indices.
 
     Parameters
@@ -93,7 +89,7 @@ def frames_to_samples(
     hop_length : int > 0 [scalar]
         number of samples between successive frames
     n_fft : None or int > 0 [scalar]
-        Optional: length of the FFT window.
+        Optional: length of the FFT frame.
         If given, time conversion will include an offset of ``n_fft // 2``
         to counteract windowing effects when using a non-centered STFT.
 
@@ -106,12 +102,12 @@ def frames_to_samples(
 
     See Also
     --------
-    frames_to_time : convert frame indices to time values
-    samples_to_frames : convert sample indices to frame indices
+    frames_to_time : Convert frame indices to time values
+    samples_to_frames : Convert sample indices to frame indices
 
     Examples
     --------
-    >>> y, sr = librosa.load(librosa.ex('choice'))
+    >>> y, sr = librosa.loadx("choice")
     >>> tempo, beats = librosa.beat.beat_track(y=y, sr=sr)
     >>> beat_samples = librosa.frames_to_samples(beats, sr=sr)
     """
@@ -119,43 +115,43 @@ def frames_to_samples(
     if n_fft is not None:
         offset = int(n_fft // 2)
 
-    return (np.asanyarray(frames) * hop_length + offset).astype(int)
-
-
-@overload
-def samples_to_frames(
-    samples: _IntLike_co, *, hop_length: int = ..., n_fft: Optional[int] = ...
-) -> np.integer[Any]:
-    ...
-
-
-@overload
-def samples_to_frames(
-    samples: _SequenceLike[_IntLike_co],
-    *,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def samples_to_frames(
-    samples: _ScalarOrSequence[_IntLike_co],
-    *,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> Union[np.integer[Any], np.ndarray]:
-    ...
+    return (np.asanyarray(frames) * hop_length + offset).astype(int)[()]
 
 
 def samples_to_frames(
     samples: _ScalarOrSequence[_IntLike_co],
     *,
     hop_length: int = 512,
-    n_fft: Optional[int] = None,
-) -> Union[np.integer[Any], np.ndarray]:
+    n_fft: int | None = None,
+) -> np.int_ | npt.NDArray[np.int_]:
     """Convert sample indices into STFT frames.
+
+    Parameters
+    ----------
+    samples : int or np.ndarray [shape=(n,)]
+        sample index or vector of sample indices
+
+    hop_length : int > 0 [scalar]
+        number of samples between successive frames
+
+    n_fft : None or int > 0 [scalar]
+        Optional: length of the FFT frame.
+        If given, time conversion will include an offset of ``- n_fft // 2``
+        to counteract windowing effects in STFT.
+
+        .. note:: This may result in negative frame indices.
+
+    Returns
+    -------
+    frames : int or np.ndarray [shape=(n,), dtype=int]
+        Frame numbers corresponding to the given times::
+
+            frames[i] = floor(samples[i] / hop_length)
+
+    See Also
+    --------
+    samples_to_time : Convert sample indices to time values
+    frames_to_samples : Convert frame indices to sample indices
 
     Examples
     --------
@@ -168,73 +164,13 @@ def samples_to_frames(
            28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, 34, 34,
            35, 35, 36, 36, 37, 37, 38, 38, 39, 39, 40, 40, 41, 41,
            42, 42, 43])
-
-    Parameters
-    ----------
-    samples : int or np.ndarray [shape=(n,)]
-        sample index or vector of sample indices
-
-    hop_length : int > 0 [scalar]
-        number of samples between successive frames
-
-    n_fft : None or int > 0 [scalar]
-        Optional: length of the FFT window.
-        If given, time conversion will include an offset of ``- n_fft // 2``
-        to counteract windowing effects in STFT.
-
-        .. note:: This may result in negative frame indices.
-
-    Returns
-    -------
-    frames : int or np.ndarray [shape=(n,), dtype=int]
-        Frame numbers corresponding to the given times::
-
-            frames[i] = floor( samples[i] / hop_length )
-
-    See Also
-    --------
-    samples_to_time : convert sample indices to time values
-    frames_to_samples : convert frame indices to sample indices
     """
     offset = 0
     if n_fft is not None:
         offset = int(n_fft // 2)
 
     samples = np.asanyarray(samples)
-    return np.asarray(np.floor((samples - offset) // hop_length), dtype=int)
-
-
-@overload
-def frames_to_time(
-    frames: _IntLike_co,
-    *,
-    sr: float = ...,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> np.floating[Any]:
-    ...
-
-
-@overload
-def frames_to_time(
-    frames: _SequenceLike[_IntLike_co],
-    *,
-    sr: float = ...,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def frames_to_time(
-    frames: _ScalarOrSequence[_IntLike_co],
-    *,
-    sr: float = ...,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
+    return np.asarray(np.floor((samples - offset) // hop_length), dtype=int)[()]
 
 
 def frames_to_time(
@@ -242,8 +178,8 @@ def frames_to_time(
     *,
     sr: float = 22050,
     hop_length: int = 512,
-    n_fft: Optional[int] = None,
-) -> Union[np.floating[Any], np.ndarray]:
+    n_fft: int | None = None,
+) -> np.float64 | npt.NDArray[np.float64]:
     """Convert frame counts to time (seconds).
 
     Parameters
@@ -255,7 +191,7 @@ def frames_to_time(
     hop_length : int > 0 [scalar]
         number of samples between successive frames
     n_fft : None or int > 0 [scalar]
-        Optional: length of the FFT window.
+        Optional: length of the FFT frame.
         If given, time conversion will include an offset of ``n_fft // 2``
         to counteract windowing effects when using a non-centered STFT.
 
@@ -268,12 +204,12 @@ def frames_to_time(
 
     See Also
     --------
-    time_to_frames : convert time values to frame indices
-    frames_to_samples : convert frame indices to sample indices
+    time_to_frames : Convert time values to frame indices
+    frames_to_samples : Convert frame indices to sample indices
 
     Examples
     --------
-    >>> y, sr = librosa.load(librosa.ex('choice'))
+    >>> y, sr = librosa.loadx("choice")
     >>> tempo, beats = librosa.beat.beat_track(y=y, sr=sr)
     >>> beat_times = librosa.frames_to_time(beats, sr=sr)
     """
@@ -282,46 +218,13 @@ def frames_to_time(
     return samples_to_time(samples, sr=sr)
 
 
-@overload
-def time_to_frames(
-    times: _FloatLike_co,
-    *,
-    sr: float = ...,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> np.integer[Any]:
-    ...
-
-
-@overload
-def time_to_frames(
-    times: _SequenceLike[_FloatLike_co],
-    *,
-    sr: float = ...,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def time_to_frames(
-    times: _ScalarOrSequence[_FloatLike_co],
-    *,
-    sr: float = ...,
-    hop_length: int = ...,
-    n_fft: Optional[int] = ...,
-) -> Union[np.integer[Any], np.ndarray]:
-    ...
-
-
 def time_to_frames(
     times: _ScalarOrSequence[_FloatLike_co],
     *,
     sr: float = 22050,
     hop_length: int = 512,
-    n_fft: Optional[int] = None,
-) -> Union[np.integer[Any], np.ndarray]:
+    n_fft: int | None = None,
+) -> np.int_ | npt.NDArray[np.int_]:
     """Convert time stamps into STFT frames.
 
     Parameters
@@ -336,7 +239,7 @@ def time_to_frames(
         number of samples between successive frames
 
     n_fft : None or int > 0 [scalar]
-        Optional: length of the FFT window.
+        Optional: length of the FFT frame.
         If given, time conversion will include an offset of ``- n_fft // 2``
         to counteract windowing effects in STFT.
 
@@ -347,19 +250,18 @@ def time_to_frames(
     frames : np.ndarray [shape=(n,), dtype=int]
         Frame numbers corresponding to the given times::
 
-            frames[i] = floor( times[i] * sr / hop_length )
+            frames[i] = floor(times[i] * sr / hop_length)
 
     See Also
     --------
-    frames_to_time : convert frame indices to time values
-    time_to_samples : convert time values to sample indices
+    frames_to_time : Convert frame indices to time values
+    time_to_samples : Convert time values to sample indices
 
     Examples
     --------
     Get the frame numbers for every 100ms
 
-    >>> librosa.time_to_frames(np.arange(0, 1, 0.1),
-    ...                         sr=22050, hop_length=512)
+    >>> librosa.time_to_frames(np.arange(0, 1, 0.1), sr=22050, hop_length=512)
     array([ 0,  4,  8, 12, 17, 21, 25, 30, 34, 38])
     """
     samples = time_to_samples(times, sr=sr)
@@ -367,28 +269,7 @@ def time_to_frames(
     return samples_to_frames(samples, hop_length=hop_length, n_fft=n_fft)
 
 
-@overload
-def time_to_samples(times: _FloatLike_co, *, sr: float = ...) -> np.integer[Any]:
-    ...
-
-
-@overload
-def time_to_samples(
-    times: _SequenceLike[_FloatLike_co], *, sr: float = ...
-) -> np.ndarray:
-    ...
-
-
-@overload
-def time_to_samples(
-    times: _ScalarOrSequence[_FloatLike_co], *, sr: float = ...
-) -> Union[np.integer[Any], np.ndarray]:
-    ...
-
-
-def time_to_samples(
-    times: _ScalarOrSequence[_FloatLike_co], *, sr: float = 22050
-) -> Union[np.integer[Any], np.ndarray]:
+def time_to_samples(times: _ScalarOrSequence[_FloatLike_co], *, sr: float = 22050) -> np.int_ | npt.NDArray[np.int_]:
     """Convert timestamps (in seconds) to sample indices.
 
     Parameters
@@ -405,8 +286,8 @@ def time_to_samples(
 
     See Also
     --------
-    time_to_frames : convert time values to frame indices
-    samples_to_time : convert sample indices to time values
+    time_to_frames : Convert time values to frame indices
+    samples_to_time : Convert sample indices to time values
 
     Examples
     --------
@@ -414,31 +295,12 @@ def time_to_samples(
     array([    0,  2205,  4410,  6615,  8820, 11025, 13230, 15435,
            17640, 19845])
     """
-    return (np.asanyarray(times) * sr).astype(int)
-
-
-@overload
-def samples_to_time(samples: _IntLike_co, *, sr: float = ...) -> np.floating[Any]:
-    ...
-
-
-@overload
-def samples_to_time(
-    samples: _SequenceLike[_IntLike_co], *, sr: float = ...
-) -> np.ndarray:
-    ...
-
-
-@overload
-def samples_to_time(
-    samples: _ScalarOrSequence[_IntLike_co], *, sr: float = ...
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
+    return (np.asanyarray(times) * sr).astype(int)[()]
 
 
 def samples_to_time(
     samples: _ScalarOrSequence[_IntLike_co], *, sr: float = 22050
-) -> Union[np.floating[Any], np.ndarray]:
+) -> np.float64 | npt.NDArray[np.float64]:
     """Convert sample indices to time (in seconds).
 
     Parameters
@@ -455,8 +317,8 @@ def samples_to_time(
 
     See Also
     --------
-    samples_to_frames : convert sample indices to frame indices
-    time_to_samples : convert time values to sample indices
+    samples_to_frames : Convert sample indices to frame indices
+    time_to_samples : Convert time values to sample indices
 
     Examples
     --------
@@ -471,31 +333,10 @@ def samples_to_time(
             0.813,  0.836,  0.859,  0.882,  0.906,  0.929,  0.952,
             0.975,  0.998])
     """
-    return np.asanyarray(samples) / float(sr)
+    return np.asanyarray(samples)[()] / float(sr)
 
 
-@overload
-def blocks_to_frames(blocks: _IntLike_co, *, block_length: int) -> np.integer[Any]:
-    ...
-
-
-@overload
-def blocks_to_frames(
-    blocks: _SequenceLike[_IntLike_co], *, block_length: int
-) -> np.ndarray:
-    ...
-
-
-@overload
-def blocks_to_frames(
-    blocks: _ScalarOrSequence[_IntLike_co], *, block_length: int
-) -> Union[np.integer[Any], np.ndarray]:
-    ...
-
-
-def blocks_to_frames(
-    blocks: _ScalarOrSequence[_IntLike_co], *, block_length: int
-) -> Union[np.integer[Any], np.ndarray]:
+def blocks_to_frames(blocks: _ScalarOrSequence[int | np.integer], *, block_length: int) -> np.integer | np.ndarray:
     """Convert block indices to frame indices
 
     Parameters
@@ -520,41 +361,20 @@ def blocks_to_frames(
     --------
     Get frame indices for each block in a stream
 
-    >>> filename = librosa.ex('brahms')
+    >>> filename = librosa.ex("brahms")
     >>> sr = librosa.get_samplerate(filename)
-    >>> stream = librosa.stream(filename, block_length=16,
-    ...                         frame_length=2048, hop_length=512)
+    >>> stream = librosa.stream(
+    ...     filename, block_length=16, frame_length=2048, hop_length=512
+    ... )
     >>> for n, y in enumerate(stream):
     ...     n_frame = librosa.blocks_to_frames(n, block_length=16)
-
     """
-    return block_length * np.asanyarray(blocks)
-
-
-@overload
-def blocks_to_samples(
-    blocks: _IntLike_co, *, block_length: int, hop_length: int
-) -> np.integer[Any]:
-    ...
-
-
-@overload
-def blocks_to_samples(
-    blocks: _SequenceLike[_IntLike_co], *, block_length: int, hop_length: int
-) -> np.ndarray:
-    ...
-
-
-@overload
-def blocks_to_samples(
-    blocks: _ScalarOrSequence[_IntLike_co], *, block_length: int, hop_length: int
-) -> Union[np.integer[Any], np.ndarray]:
-    ...
+    return block_length * np.asanyarray(blocks)[()]
 
 
 def blocks_to_samples(
-    blocks: _ScalarOrSequence[_IntLike_co], *, block_length: int, hop_length: int
-) -> Union[np.integer[Any], np.ndarray]:
+    blocks: _ScalarOrSequence[int | np.integer], *, block_length: int, hop_length: int
+) -> np.int_ | npt.NDArray[np.int_]:
     """Convert block indices to sample indices
 
     Parameters
@@ -584,51 +404,25 @@ def blocks_to_samples(
     --------
     Get sample indices for each block in a stream
 
-    >>> filename = librosa.ex('brahms')
+    >>> filename = librosa.ex("brahms")
     >>> sr = librosa.get_samplerate(filename)
-    >>> stream = librosa.stream(filename, block_length=16,
-    ...                         frame_length=2048, hop_length=512)
+    >>> stream = librosa.stream(
+    ...     filename, block_length=16, frame_length=2048, hop_length=512
+    ... )
     >>> for n, y in enumerate(stream):
-    ...     n_sample = librosa.blocks_to_samples(n, block_length=16,
-    ...                                          hop_length=512)
-
+    ...     n_sample = librosa.blocks_to_samples(n, block_length=16, hop_length=512)
     """
     frames = blocks_to_frames(blocks, block_length=block_length)
     return frames_to_samples(frames, hop_length=hop_length)
 
 
-@overload
 def blocks_to_time(
-    blocks: _IntLike_co, *, block_length: int, hop_length: int, sr: float
-) -> np.floating[Any]:
-    ...
-
-
-@overload
-def blocks_to_time(
-    blocks: _SequenceLike[_IntLike_co], *, block_length: int, hop_length: int, sr: float
-) -> np.ndarray:
-    ...
-
-
-@overload
-def blocks_to_time(
-    blocks: _ScalarOrSequence[_IntLike_co],
+    blocks: _ScalarOrSequence[int | np.integer],
     *,
     block_length: int,
     hop_length: int,
     sr: float,
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
-
-
-def blocks_to_time(
-    blocks: _ScalarOrSequence[_IntLike_co],
-    *,
-    block_length: int,
-    hop_length: int,
-    sr: float,
-) -> Union[np.floating[Any], np.ndarray]:
+) -> np.float64 | npt.NDArray[np.float64]:
     """Convert block indices to time (in seconds)
 
     Parameters
@@ -660,61 +454,30 @@ def blocks_to_time(
     --------
     Get time indices for each block in a stream
 
-    >>> filename = librosa.ex('brahms')
+    >>> filename = librosa.ex("brahms")
     >>> sr = librosa.get_samplerate(filename)
-    >>> stream = librosa.stream(filename, block_length=16,
-    ...                         frame_length=2048, hop_length=512)
+    >>> stream = librosa.stream(
+    ...     filename, block_length=16, frame_length=2048, hop_length=512
+    ... )
     >>> for n, y in enumerate(stream):
-    ...     n_time = librosa.blocks_to_time(n, block_length=16,
-    ...                                     hop_length=512, sr=sr)
-
+    ...     n_time = librosa.blocks_to_time(n, block_length=16, hop_length=512, sr=sr)
     """
-    samples = blocks_to_samples(
-        blocks, block_length=block_length, hop_length=hop_length
-    )
+    samples = blocks_to_samples(blocks, block_length=block_length, hop_length=hop_length)
     return samples_to_time(samples, sr=sr)
 
 
-@overload
-def note_to_hz(note: str, **kwargs: Any) -> np.floating[Any]:
-    ...
-
-
-@overload
-def note_to_hz(note: _IterableLike[str], **kwargs: Any) -> np.ndarray:
-    ...
-
-
-@overload
 def note_to_hz(
-    note: Union[str, _IterableLike[str], Iterable[str]], **kwargs: Any
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
-
-
-def note_to_hz(
-    note: Union[str, _IterableLike[str], Iterable[str]], **kwargs: Any
-) -> Union[np.floating[Any], np.ndarray]:
+    note: str | _IterableLike[str] | Iterable[str], *, round_midi: bool = False
+) -> np.floating | np.ndarray:
     """Convert one or more note names to frequency (Hz)
-
-    Examples
-    --------
-    >>> # Get the frequency of a note
-    >>> librosa.note_to_hz('C')
-    array([ 16.352])
-    >>> # Or multiple notes
-    >>> librosa.note_to_hz(['A3', 'A4', 'A5'])
-    array([ 220.,  440.,  880.])
-    >>> # Or notes with tuning deviations
-    >>> librosa.note_to_hz('C2-32', round_midi=False)
-    array([ 64.209])
 
     Parameters
     ----------
     note : str or iterable of str
         One or more note names to convert
-    **kwargs : additional keyword arguments
-        Additional parameters to `note_to_midi`
+    round_midi : bool (default=False)
+        If ``True``, quantize the note to the nearest MIDI pitch before conversion.
+        If ``False``, allow for cent deviations in converting to Hz.
 
     Returns
     -------
@@ -726,35 +489,33 @@ def note_to_hz(
     midi_to_hz
     note_to_midi
     hz_to_note
+
+    Examples
+    --------
+    >>> # Get the frequency of a note
+    >>> librosa.note_to_hz("C")
+    array([ 16.352])
+    >>> # Or multiple notes
+    >>> librosa.note_to_hz(["A3", "A4", "A5"])
+    array([ 220.,  440.,  880.])
+    >>> # Notes with tuning deviations
+    >>> librosa.note_to_hz(["C2-32", "C2"])
+    array([ 64.209,  65.406])
+    >>> # Or discarding tuning deviations
+    >>> librosa.note_to_hz(["C2-32", "C2"], round_midi=True)
+    array([ 65.406,  65.406])
     """
-    return midi_to_hz(note_to_midi(note, **kwargs))
+    return midi_to_hz(note_to_midi(note, round_midi=round_midi))
 
 
-@overload
-def note_to_midi(note: str, *, round_midi: bool = ...) -> Union[float, int]:
-    ...
-
-
-@overload
-def note_to_midi(note: _IterableLike[str], *, round_midi: bool = ...) -> np.ndarray:
-    ...
-
-
-@overload
-def note_to_midi(
-    note: Union[str, _IterableLike[str], Iterable[str]], *, round_midi: bool = ...
-) -> Union[float, int, np.ndarray]:
-    ...
-
-
-def note_to_midi(
-    note: Union[str, _IterableLike[str], Iterable[str]], *, round_midi: bool = True
-) -> Union[float, np.ndarray]:
+def note_to_midi(note: str | Iterable[str], *, round_midi: bool = True) -> float | _Array1D[np.float64]:
     """Convert one or more spelled notes to MIDI number(s).
 
     Notes may be spelled out with optional accidentals or octave numbers.
 
     The leading note name is case-insensitive.
+
+    The empty string ``""`` maps to `np.nan`.
 
     Sharps are indicated with ``#``, flats may be indicated with ``!`` or ``b``.
 
@@ -773,7 +534,7 @@ def note_to_midi(
 
     Raises
     ------
-    ParameterError
+    ParameterValueError
         If the input is not in valid note format
 
     See Also
@@ -783,34 +544,37 @@ def note_to_midi(
 
     Examples
     --------
-    >>> librosa.note_to_midi('C')
+    >>> librosa.note_to_midi("C")
     12
-    >>> librosa.note_to_midi('C#3')
+    >>> librosa.note_to_midi("C#3")
     49
-    >>> librosa.note_to_midi('C♯3')  # Using Unicode sharp
+    >>> librosa.note_to_midi("C♯3")  # Using Unicode sharp
     49
-    >>> librosa.note_to_midi('C♭3')  # Using Unicode flat
+    >>> librosa.note_to_midi("C♭3")  # Using Unicode flat
     47
-    >>> librosa.note_to_midi('f4')
+    >>> librosa.note_to_midi("f4")
     65
-    >>> librosa.note_to_midi('Bb-1')
+    >>> librosa.note_to_midi("Bb-1")
     10
-    >>> librosa.note_to_midi('A!8')
+    >>> librosa.note_to_midi("A!8")
     116
-    >>> librosa.note_to_midi('G𝄪6')  # Double-sharp
+    >>> librosa.note_to_midi("G𝄪6")  # Double-sharp
     93
-    >>> librosa.note_to_midi('B𝄫6')  # Double-flat
+    >>> librosa.note_to_midi("B𝄫6")  # Double-flat
     93
-    >>> librosa.note_to_midi('C♭𝄫5')  # Triple-flats also work
+    >>> librosa.note_to_midi("C♭𝄫5")  # Triple-flats also work
     69
     >>> # Lists of notes also work
-    >>> librosa.note_to_midi(['C', 'E', 'G'])
+    >>> librosa.note_to_midi(["C", "E", "G"])
     array([12, 16, 19])
     """
     if not isinstance(note, str):
         return np.array([note_to_midi(n, round_midi=round_midi) for n in note])
 
-    pitch_map: Dict[str, int] = {
+    if note == "":
+        return np.nan
+
+    pitch_map: dict[str, int] = {
         "C": 0,
         "D": 2,
         "E": 4,
@@ -819,7 +583,7 @@ def note_to_midi(
         "A": 9,
         "B": 11,
     }
-    acc_map: Dict[str, int] = {
+    acc_map: dict[str, int] = {
         "#": 1,
         "": 0,
         "b": -1,
@@ -834,7 +598,7 @@ def note_to_midi(
     match = notation.NOTE_RE.match(note)
 
     if not match:
-        raise ParameterError(f"Improper note format: {note:s}")
+        raise ParameterValueError(f"Improper note format: {note:s}")
 
     pitch = match.group("note").upper()
     offset = np.sum([acc_map[o] for o in match.group("accidental")])
@@ -859,42 +623,6 @@ def note_to_midi(
         return note_value
 
 
-@overload
-def midi_to_note(
-    midi: _FloatLike_co,
-    *,
-    octave: bool = ...,
-    cents: bool = ...,
-    key: str = ...,
-    unicode: bool = ...,
-) -> str:
-    ...
-
-
-@overload
-def midi_to_note(
-    midi: _SequenceLike[_FloatLike_co],
-    *,
-    octave: bool = ...,
-    cents: bool = ...,
-    key: str = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def midi_to_note(
-    midi: _ScalarOrSequence[_FloatLike_co],
-    *,
-    octave: bool = ...,
-    cents: bool = ...,
-    key: str = ...,
-    unicode: bool = ...,
-) -> Union[str, np.ndarray]:
-    ...
-
-
 @vectorize(excluded=["octave", "cents", "key", "unicode"])
 def midi_to_note(
     midi: _ScalarOrSequence[_FloatLike_co],
@@ -903,42 +631,14 @@ def midi_to_note(
     cents: bool = False,
     key: str = "C:maj",
     unicode: bool = True,
-) -> Union[str, np.ndarray]:
+) -> str | npt.NDArray[np.str_]:
     """Convert one or more MIDI numbers to note strings.
 
     MIDI numbers will be rounded to the nearest integer.
 
+    Non-finite values (NaN, inf, -inf) will return an empty string.
+
     Notes will be of the format 'C0', 'C♯0', 'D0', ...
-
-    Examples
-    --------
-    >>> librosa.midi_to_note(0)
-    'C-1'
-
-    >>> librosa.midi_to_note(37)
-    'C♯2'
-
-    >>> librosa.midi_to_note(37, unicode=False)
-    'C#2'
-
-    >>> librosa.midi_to_note(-2)
-    'A♯-2'
-
-    >>> librosa.midi_to_note(104.7)
-    'A7'
-
-    >>> librosa.midi_to_note(104.7, cents=True)
-    'A7-30'
-
-    >>> librosa.midi_to_note(np.arange(12, 24)))
-    array(['C0', 'C♯0', 'D0', 'D♯0', 'E0', 'F0', 'F♯0', 'G0', 'G♯0', 'A0',
-           'A♯0', 'B0'], dtype='<U3')
-
-    Use a key signature to resolve enharmonic equivalences
-
-    >>> librosa.midi_to_note(range(12, 24), key='F:min')
-    array(['C0', 'D♭0', 'D0', 'E♭0', 'E0', 'F0', 'G♭0', 'G0', 'A♭0', 'A0',
-           'B♭0', 'B0'], dtype='<U3')
 
     Parameters
     ----------
@@ -967,7 +667,7 @@ def midi_to_note(
 
     Raises
     ------
-    ParameterError
+    ParameterValueError
         if ``cents`` is True and ``octave`` is False
 
     See Also
@@ -976,9 +676,42 @@ def midi_to_note(
     note_to_midi
     hz_to_note
     key_to_notes
+
+    Examples
+    --------
+    >>> librosa.midi_to_note(0)
+    'C-1'
+
+    >>> librosa.midi_to_note(37)
+    'C♯2'
+
+    >>> librosa.midi_to_note(37, unicode=False)
+    'C#2'
+
+    >>> librosa.midi_to_note(-2)
+    'A♯-2'
+
+    >>> librosa.midi_to_note(104.7)
+    'A7'
+
+    >>> librosa.midi_to_note(104.7, cents=True)
+    'A7-30'
+
+    >>> librosa.midi_to_note(np.arange(12, 24)))
+    array(['C0', 'C♯0', 'D0', 'D♯0', 'E0', 'F0', 'F♯0', 'G0', 'G♯0', 'A0',
+           'A♯0', 'B0'], dtype='<U3')
+
+    Use a key signature to resolve enharmonic equivalences
+
+    >>> librosa.midi_to_note(range(12, 24), key="F:min")
+    array(['C0', 'D♭0', 'D0', 'E♭0', 'E0', 'F0', 'G♭0', 'G0', 'A♭0', 'A0',
+           'B♭0', 'B0'], dtype='<U3')
     """
     if cents and not octave:
-        raise ParameterError("Cannot encode cents without octave information.")
+        raise ParameterValueError("Cannot encode cents without octave information.")
+
+    if not np.isfinite(midi):  # type: ignore
+        return ""
 
     note_map = notation.key_to_notes(key=key, unicode=unicode)
 
@@ -989,44 +722,15 @@ def midi_to_note(
     note = note_map[note_num % 12]
 
     if octave:
-        note = "{:s}{:0d}".format(note, int(note_num / 12) - 1)
+        note = f"{note:s}{int(note_num / 12) - 1:0d}"
     if cents:
         note = f"{note:s}{note_cents:+02d}"
 
     return note
 
 
-@overload
-def midi_to_hz(notes: _FloatLike_co) -> np.floating[Any]:
-    ...
-
-
-@overload
-def midi_to_hz(notes: _SequenceLike[_FloatLike_co]) -> np.ndarray:
-    ...
-
-
-@overload
-def midi_to_hz(
-    notes: _ScalarOrSequence[_FloatLike_co],
-) -> Union[np.ndarray, np.floating[Any]]:
-    ...
-
-
-def midi_to_hz(
-    notes: _ScalarOrSequence[_FloatLike_co],
-) -> Union[np.ndarray, np.floating[Any]]:
+def midi_to_hz(notes: _ScalarOrSequence[_Real]) -> np.floating | np.ndarray:
     """Get the frequency (Hz) of MIDI note(s)
-
-    Examples
-    --------
-    >>> librosa.midi_to_hz(36)
-    65.406
-
-    >>> librosa.midi_to_hz(np.arange(36, 48))
-    array([  65.406,   69.296,   73.416,   77.782,   82.407,
-             87.307,   92.499,   97.999,  103.826,  110.   ,
-            116.541,  123.471])
 
     Parameters
     ----------
@@ -1042,38 +746,22 @@ def midi_to_hz(
     --------
     hz_to_midi
     note_to_hz
-    """
-    return 440.0 * (2.0 ** ((np.asanyarray(notes) - 69.0) / 12.0))
-
-
-@overload
-def hz_to_midi(frequencies: _FloatLike_co) -> np.floating[Any]:
-    ...
-
-
-@overload
-def hz_to_midi(frequencies: _SequenceLike[_FloatLike_co]) -> np.ndarray:
-    ...
-
-
-@overload
-def hz_to_midi(
-    frequencies: _ScalarOrSequence[_FloatLike_co],
-) -> Union[np.ndarray, np.floating[Any]]:
-    ...
-
-
-def hz_to_midi(
-    frequencies: _ScalarOrSequence[_FloatLike_co],
-) -> Union[np.ndarray, np.floating[Any]]:
-    """Get MIDI note number(s) for given frequencies
 
     Examples
     --------
-    >>> librosa.hz_to_midi(60)
-    34.506
-    >>> librosa.hz_to_midi([110, 220, 440])
-    array([ 45.,  57.,  69.])
+    >>> librosa.midi_to_hz(36)
+    65.406
+
+    >>> librosa.midi_to_hz(np.arange(36, 48))
+    array([  65.406,   69.296,   73.416,   77.782,   82.407,
+             87.307,   92.499,   97.999,  103.826,  110.   ,
+            116.541,  123.471])
+    """
+    return 440.0 * (2.0 ** ((np.asanyarray(notes)[()] - 69.0) / 12.0))
+
+
+def hz_to_midi(frequencies: _ScalarOrSequence[_FloatLike_co]) -> np.floating | np.ndarray:
+    """Get MIDI note number(s) for given frequencies
 
     Parameters
     ----------
@@ -1090,31 +778,19 @@ def hz_to_midi(
     midi_to_hz
     note_to_midi
     hz_to_note
+
+    Examples
+    --------
+    >>> librosa.hz_to_midi(60)
+    34.506
+    >>> librosa.hz_to_midi([110, 220, 440])
+    array([ 45.,  57.,  69.])
     """
     midi: np.ndarray = 12 * (np.log2(np.asanyarray(frequencies)) - np.log2(440.0)) + 69
-    return midi
+    return midi[()]
 
 
-@overload
-def hz_to_note(frequencies: _FloatLike_co, **kwargs: Any) -> str:
-    ...
-
-
-@overload
-def hz_to_note(frequencies: _SequenceLike[_FloatLike_co], **kwargs: Any) -> np.ndarray:
-    ...
-
-
-@overload
-def hz_to_note(
-    frequencies: _ScalarOrSequence[_FloatLike_co], **kwargs: Any
-) -> Union[str, np.ndarray]:
-    ...
-
-
-def hz_to_note(
-    frequencies: _ScalarOrSequence[_FloatLike_co], **kwargs: Any
-) -> Union[str, np.ndarray]:
+def hz_to_note(frequencies: _ScalarOrSequence[_FloatLike_co], **kwargs: Any) -> str | npt.NDArray[np.str_]:
     """Convert one or more frequencies (in Hz) to the nearest note names.
 
     Parameters
@@ -1150,44 +826,14 @@ def hz_to_note(
 
     Get multiple notes, but suppress octave labels
 
-    >>> librosa.hz_to_note(440.0 * (2.0 ** np.linspace(0, 1, 12)),
-    ...                    octave=False)
+    >>> librosa.hz_to_note(440.0 * (2.0 ** np.linspace(0, 1, 12)), octave=False)
     ['A', 'A#', 'B', 'C', 'C#', 'D', 'E', 'F', 'F#', 'G', 'G#', 'A']
-
     """
     return midi_to_note(hz_to_midi(frequencies), **kwargs)
 
 
-@overload
-def hz_to_mel(frequencies: _FloatLike_co, *, htk: bool = ...) -> np.floating[Any]:
-    ...
-
-
-@overload
-def hz_to_mel(
-    frequencies: _SequenceLike[_FloatLike_co], *, htk: bool = ...
-) -> np.ndarray:
-    ...
-
-
-@overload
-def hz_to_mel(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, htk: bool = ...
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
-
-
-def hz_to_mel(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, htk: bool = False
-) -> Union[np.floating[Any], np.ndarray]:
+def hz_to_mel(frequencies: _ScalarOrSequence[_Real], *, htk: bool = False) -> np.floating | np.ndarray:
     """Convert Hz to Mels
-
-    Examples
-    --------
-    >>> librosa.hz_to_mel(60)
-    0.9
-    >>> librosa.hz_to_mel([110, 220, 440])
-    array([ 1.65,  3.3 ,  6.6 ])
 
     Parameters
     ----------
@@ -1204,11 +850,18 @@ def hz_to_mel(
     See Also
     --------
     mel_to_hz
+
+    Examples
+    --------
+    >>> librosa.hz_to_mel(60)
+    0.9
+    >>> librosa.hz_to_mel([110, 220, 440])
+    array([ 1.65,  3.3 ,  6.6 ])
     """
-    frequencies = np.asanyarray(frequencies)
+    frequencies = np.asanyarray(frequencies)[()]
 
     if htk:
-        mels: np.ndarray = 2595.0 * np.log10(1.0 + frequencies / 700.0)
+        mels: np.floating | np.ndarray = 2595.0 * np.log10(1.0 + frequencies / 700.0)
         return mels
 
     # Fill in the linear part
@@ -1234,35 +887,8 @@ def hz_to_mel(
     return mels
 
 
-@overload
-def mel_to_hz(mels: _FloatLike_co, *, htk: bool = ...) -> np.floating[Any]:
-    ...
-
-
-@overload
-def mel_to_hz(mels: _SequenceLike[_FloatLike_co], *, htk: bool = ...) -> np.ndarray:
-    ...
-
-
-@overload
-def mel_to_hz(
-    mels: _ScalarOrSequence[_FloatLike_co], *, htk: bool = ...
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
-
-
-def mel_to_hz(
-    mels: _ScalarOrSequence[_FloatLike_co], *, htk: bool = False
-) -> Union[np.floating[Any], np.ndarray]:
+def mel_to_hz(mels: _ScalarOrSequence[_Real], *, htk: bool = False) -> np.floating | np.ndarray:
     """Convert mel bin numbers to frequencies
-
-    Examples
-    --------
-    >>> librosa.mel_to_hz(3)
-    200.
-
-    >>> librosa.mel_to_hz([1,2,3,4,5])
-    array([  66.667,  133.333,  200.   ,  266.667,  333.333])
 
     Parameters
     ----------
@@ -1279,8 +905,16 @@ def mel_to_hz(
     See Also
     --------
     hz_to_mel
+
+    Examples
+    --------
+    >>> librosa.mel_to_hz(3)
+    200.
+
+    >>> librosa.mel_to_hz([1, 2, 3, 4, 5])
+    array([  66.667,  133.333,  200.   ,  266.667,  333.333])
     """
-    mels = np.asanyarray(mels)
+    mels = np.asanyarray(mels)[()]
 
     if htk:
         return 700.0 * (10.0 ** (mels / 2595.0) - 1.0)
@@ -1306,47 +940,13 @@ def mel_to_hz(
     return freqs
 
 
-@overload
 def hz_to_octs(
-    frequencies: _FloatLike_co, *, tuning: float = ..., bins_per_octave: int = ...
-) -> np.floating[Any]:
-    ...
-
-
-@overload
-def hz_to_octs(
-    frequencies: _SequenceLike[_FloatLike_co],
-    *,
-    tuning: float = ...,
-    bins_per_octave: int = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def hz_to_octs(
-    frequencies: _ScalarOrSequence[_FloatLike_co],
-    *,
-    tuning: float = ...,
-    bins_per_octave: int = ...,
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
-
-
-def hz_to_octs(
-    frequencies: _ScalarOrSequence[_FloatLike_co],
+    frequencies: _ScalarOrSequence[_Real],
     *,
     tuning: float = 0.0,
     bins_per_octave: int = 12,
-) -> Union[np.floating[Any], np.ndarray]:
+) -> np.floating | np.ndarray:
     """Convert frequencies (Hz) to (fractional) octave numbers.
-
-    Examples
-    --------
-    >>> librosa.hz_to_octs(440.0)
-    4.
-    >>> librosa.hz_to_octs([32, 64, 128, 256])
-    array([ 0.219,  1.219,  2.219,  3.219])
 
     Parameters
     ----------
@@ -1365,56 +965,29 @@ def hz_to_octs(
     See Also
     --------
     octs_to_hz
+
+    Examples
+    --------
+    >>> librosa.hz_to_octs(440.0)
+    4.
+    >>> librosa.hz_to_octs([32, 64, 128, 256])
+    array([ 0.219,  1.219,  2.219,  3.219])
     """
     A440 = 440.0 * 2.0 ** (tuning / bins_per_octave)
 
     octs: np.ndarray = np.log2(np.asanyarray(frequencies) / (float(A440) / 16))
-    return octs
-
-
-@overload
-def octs_to_hz(
-    octs: _FloatLike_co, *, tuning: float = ..., bins_per_octave: int = ...
-) -> np.floating[Any]:
-    ...
-
-
-@overload
-def octs_to_hz(
-    octs: _SequenceLike[_FloatLike_co],
-    *,
-    tuning: float = ...,
-    bins_per_octave: int = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def octs_to_hz(
-    octs: _ScalarOrSequence[_FloatLike_co],
-    *,
-    tuning: float = ...,
-    bins_per_octave: int = ...,
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
+    return octs[()]
 
 
 def octs_to_hz(
-    octs: _ScalarOrSequence[_FloatLike_co],
+    octs: _ScalarOrSequence[_Real],
     *,
     tuning: float = 0.0,
     bins_per_octave: int = 12,
-) -> Union[np.floating[Any], np.ndarray]:
+) -> np.floating | np.ndarray:
     """Convert octaves numbers to frequencies.
 
     Octaves are counted relative to A.
-
-    Examples
-    --------
-    >>> librosa.octs_to_hz(1)
-    55.
-    >>> librosa.octs_to_hz([-2, -1, 0, 1, 2])
-    array([   6.875,   13.75 ,   27.5  ,   55.   ,  110.   ])
 
     Parameters
     ----------
@@ -1433,42 +1006,43 @@ def octs_to_hz(
     See Also
     --------
     hz_to_octs
+
+    Examples
+    --------
+    >>> librosa.octs_to_hz(1)
+    55.
+    >>> librosa.octs_to_hz([-2, -1, 0, 1, 2])
+    array([   6.875,   13.75 ,   27.5  ,   55.   ,  110.   ])
     """
     A440 = 440.0 * 2.0 ** (tuning / bins_per_octave)
 
-    return (float(A440) / 16) * (2.0 ** np.asanyarray(octs))
+    return (float(A440) / 16) * (2.0 ** np.asanyarray(octs)[()])
 
 
-@overload
-def A4_to_tuning(A4: _FloatLike_co, *, bins_per_octave: int = ...) -> np.floating[Any]:
-    ...
-
-
-@overload
-def A4_to_tuning(
-    A4: _SequenceLike[_FloatLike_co], *, bins_per_octave: int = ...
-) -> np.ndarray:
-    ...
-
-
-@overload
-def A4_to_tuning(
-    A4: _ScalarOrSequence[_FloatLike_co], *, bins_per_octave: int = ...
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
-
-
-def A4_to_tuning(
-    A4: _ScalarOrSequence[_FloatLike_co], *, bins_per_octave: int = 12
-) -> Union[np.floating[Any], np.ndarray]:
-    """Convert a reference pitch frequency (e.g., ``A4=435``) to a tuning
-    estimation, in fractions of a bin per octave.
+def A4_to_tuning(A4: _ScalarOrSequence[_FloatLike_co], *, bins_per_octave: int = 12) -> np.floating | np.ndarray:
+    """Convert a reference pitch frequency (e.g., ``A4=435``) to a tuning estimation, in fractions of a bin per octave.
 
     This is useful for determining the tuning deviation relative to
     A440 of a given frequency, assuming equal temperament. By default,
     12 bins per octave are used.
 
     This method is the inverse of `tuning_to_A4`.
+
+    Parameters
+    ----------
+    A4 : float or np.ndarray [shape=(n,), dtype=float]
+        Reference frequency(s) corresponding to A4.
+    bins_per_octave : int > 0
+        Number of bins per octave.
+
+    Returns
+    -------
+    tuning : float or np.ndarray [shape=(n,), dtype=float]
+        Tuning deviation from A440 in (fractional) bins per octave.
+
+    See Also
+    --------
+    tuning_to_A4
 
     Examples
     --------
@@ -1489,54 +1063,13 @@ def A4_to_tuning(
 
     >>> librosa.A4_to_tuning([440.0, 444.0], bins_per_octave=24)
     array([   0.,   0.313   ])
-
-    Parameters
-    ----------
-    A4 : float or np.ndarray [shape=(n,), dtype=float]
-        Reference frequency(s) corresponding to A4.
-    bins_per_octave : int > 0
-        Number of bins per octave.
-
-    Returns
-    -------
-    tuning : float or np.ndarray [shape=(n,), dtype=float]
-        Tuning deviation from A440 in (fractional) bins per octave.
-
-    See Also
-    --------
-    tuning_to_A4
     """
     tuning: np.ndarray = bins_per_octave * (np.log2(np.asanyarray(A4)) - np.log2(440.0))
-    return tuning
+    return tuning[()]
 
 
-@overload
-def tuning_to_A4(
-    tuning: _FloatLike_co, *, bins_per_octave: int = ...
-) -> np.floating[Any]:
-    ...
-
-
-@overload
-def tuning_to_A4(
-    tuning: _SequenceLike[_FloatLike_co], *, bins_per_octave: int = ...
-) -> np.ndarray:
-    ...
-
-
-@overload
-def tuning_to_A4(
-    tuning: _ScalarOrSequence[_FloatLike_co], *, bins_per_octave: int = ...
-) -> Union[np.floating[Any], np.ndarray]:
-    ...
-
-
-def tuning_to_A4(
-    tuning: _ScalarOrSequence[_FloatLike_co], *, bins_per_octave: int = 12
-) -> Union[np.floating[Any], np.ndarray]:
-    """Convert a tuning deviation (from 0) in fractions of a bin per
-    octave (e.g., ``tuning=-0.1``) to a reference pitch frequency
-    relative to A440.
+def tuning_to_A4(tuning: _ScalarOrSequence[_Real], *, bins_per_octave: int = 12) -> np.floating | np.ndarray:
+    """Convert a tuning deviation (from 0) to a reference pitch frequency relative to A440.
 
     This is useful if you are working in a non-A440 tuning system
     to determine the reference pitch frequency given a tuning
@@ -1544,6 +1077,22 @@ def tuning_to_A4(
     octave are used.
 
     This method is the inverse of  `A4_to_tuning`.
+
+    Parameters
+    ----------
+    tuning : float or np.ndarray [shape=(n,), dtype=float]
+        Tuning deviation from A440 in fractional bins per octave.
+    bins_per_octave : int > 0
+        Number of bins per octave.
+
+    Returns
+    -------
+    A4 : float or np.ndarray [shape=(n,), dtype=float]
+        Reference frequency corresponding to A4.
+
+    See Also
+    --------
+    A4_to_tuning
 
     Examples
     --------
@@ -1563,27 +1112,11 @@ def tuning_to_A4(
 
     >>> librosa.tuning_to_A4([0.1, 0.2, -0.1], bins_per_octave=36)
     array([   440.848,    441.698   439.154])
-
-    Parameters
-    ----------
-    tuning : float or np.ndarray [shape=(n,), dtype=float]
-        Tuning deviation from A440 in fractional bins per octave.
-    bins_per_octave : int > 0
-        Number of bins per octave.
-
-    Returns
-    -------
-    A4 : float or np.ndarray [shape=(n,), dtype=float]
-        Reference frequency corresponding to A4.
-
-    See Also
-    --------
-    A4_to_tuning
     """
-    return 440.0 * 2.0 ** (np.asanyarray(tuning) / bins_per_octave)
+    return 440.0 * 2.0 ** (np.asanyarray(tuning)[()] / bins_per_octave)
 
 
-def fft_frequencies(*, sr: float = 22050, n_fft: int = 2048) -> np.ndarray:
+def fft_frequencies(*, sr: float = 22050, n_fft: int = 2048, dtype: npt.DTypeLike = np.float64) -> np.ndarray:
     """Alternative interface for `np.fft.rfftfreq`
 
     Parameters
@@ -1591,7 +1124,13 @@ def fft_frequencies(*, sr: float = 22050, n_fft: int = 2048) -> np.ndarray:
     sr : number > 0 [scalar]
         Audio sampling rate
     n_fft : int > 0 [scalar]
-        FFT window size
+        length of the FFT frame
+    dtype : np.dtype
+        The floating-point data type of the output array.
+        The default (``np.float64``) matches `np.fft.rfftfreq`.
+        Passing ``np.float32`` allocates the grid at single precision
+        up front, which lets callers keep a ``float32`` pipeline without
+        an extra copy.
 
     Returns
     -------
@@ -1604,49 +1143,67 @@ def fft_frequencies(*, sr: float = 22050, n_fft: int = 2048) -> np.ndarray:
     array([     0.   ,   1378.125,   2756.25 ,   4134.375,
              5512.5  ,   6890.625,   8268.75 ,   9646.875,  11025.   ])
     """
-    return np.fft.rfftfreq(n=n_fft, d=1.0 / sr)
+    # Construct the grid directly at the requested precision. This is
+    # equivalent to ``np.fft.rfftfreq(n=n_fft, d=1.0 / sr)`` for float64
+    # (bit-for-bit), but avoids a float64 allocation + copy when a narrower
+    # dtype is requested.
+    return np.arange(0, 1 + n_fft // 2, dtype=dtype) * (sr / n_fft)
 
 
 def cqt_frequencies(
-    n_bins: int, *, fmin: float, bins_per_octave: int = 12, tuning: float = 0.0
+    n_bins: int,
+    *,
+    fmin: _FloatLike_co | str,
+    bins_per_octave: int = 12,
+    tuning: float = 0.0,
+    dtype: npt.DTypeLike = np.float64,
 ) -> np.ndarray:
     """Compute the center frequencies of Constant-Q bins.
-
-    Examples
-    --------
-    >>> # Get the CQT frequencies for 24 notes, starting at C2
-    >>> librosa.cqt_frequencies(24, fmin=librosa.note_to_hz('C2'))
-    array([  65.406,   69.296,   73.416,   77.782,   82.407,   87.307,
-             92.499,   97.999,  103.826,  110.   ,  116.541,  123.471,
-            130.813,  138.591,  146.832,  155.563,  164.814,  174.614,
-            184.997,  195.998,  207.652,  220.   ,  233.082,  246.942])
 
     Parameters
     ----------
     n_bins : int > 0 [scalar]
         Number of constant-Q bins
-    fmin : float > 0 [scalar]
-        Minimum frequency
+    fmin : float > 0 or str [scalar]
+        Minimum frequency (in Hz) or note name (e.g., 'C2')
     bins_per_octave : int > 0 [scalar]
         Number of bins per octave
     tuning : float
         Deviation from A440 tuning in fractional bins
+    dtype : np.dtype
+        The floating-point data type of the output array
+        (default: ``np.float64``).
 
     Returns
     -------
     frequencies : np.ndarray [shape=(n_bins,)]
         Center frequency for each CQT bin
+
+    Examples
+    --------
+    >>> # Get the CQT frequencies for 24 notes, starting at C2
+    >>> librosa.cqt_frequencies(24, fmin="C2")
+    array([  65.406,   69.296,   73.416,   77.782,   82.407,   87.307,
+             92.499,   97.999,  103.826,  110.   ,  116.541,  123.471,
+            130.813,  138.591,  146.832,  155.563,  164.814,  174.614,
+            184.997,  195.998,  207.652,  220.   ,  233.082,  246.942])
     """
+    if isinstance(fmin, str):
+        fmin = float(note_to_hz(fmin))
+
     correction: float = 2.0 ** (float(tuning) / bins_per_octave)
-    frequencies: np.ndarray = 2.0 ** (
-        np.arange(0, n_bins, dtype=float) / bins_per_octave
-    )
+    frequencies: np.ndarray = 2.0 ** (np.arange(0, n_bins, dtype=dtype) / bins_per_octave)
 
     return correction * fmin * frequencies
 
 
 def mel_frequencies(
-    n_mels: int = 128, *, fmin: float = 0.0, fmax: float = 11025.0, htk: bool = False
+    n_mels: int = 128,
+    *,
+    fmin: _FloatLike_co | str = 0.0,
+    fmax: _FloatLike_co | str = 11025.0,
+    htk: bool = False,
+    dtype: npt.DTypeLike = np.float64,
 ) -> np.ndarray:
     """Compute an array of acoustic frequencies tuned to the mel scale.
 
@@ -1679,30 +1236,33 @@ def mel_frequencies(
         Moore, G., Odell, J., Ollason, D., Povey, D., Valtchev, V., & Woodland, P.
         The HTK book, version 3.4. Cambridge University, March 2009.
 
-    See Also
-    --------
-    hz_to_mel
-    mel_to_hz
-    librosa.feature.melspectrogram
-    librosa.feature.mfcc
-
     Parameters
     ----------
     n_mels : int > 0 [scalar]
         Number of mel bins.
-    fmin : float >= 0 [scalar]
-        Minimum frequency (Hz).
-    fmax : float >= 0 [scalar]
-        Maximum frequency (Hz).
+    fmin : float >= 0 or str [scalar]
+        Minimum frequency (in Hz) or note name (e.g., 'C1').
+    fmax : float >= 0 or str [scalar]
+        Maximum frequency (in Hz) or note name (e.g., 'C7').
     htk : bool
         If True, use HTK formula to convert Hz to mel.
         Otherwise (False), use Slaney's Auditory Toolbox.
+    dtype : np.dtype
+        The floating-point data type of the output array
+        (default: ``np.float64``).
 
     Returns
     -------
     bin_frequencies : ndarray [shape=(n_mels,)]
         Vector of ``n_mels`` frequencies in Hz which are uniformly spaced on the Mel
         axis.
+
+    See Also
+    --------
+    hz_to_mel
+    mel_to_hz
+    librosa.feature.melspectrogram
+    librosa.feature.mfcc
 
     Examples
     --------
@@ -1717,23 +1277,29 @@ def mel_frequencies(
              4188.417,   4573.636,   4994.285,   5453.621,
              5955.205,   6502.92 ,   7101.009,   7754.107,
              8467.272,   9246.028,  10096.408,  11025.   ])
-
     """
+    if isinstance(fmin, str):
+        fmin = float(note_to_hz(fmin))
+    if isinstance(fmax, str):
+        fmax = float(note_to_hz(fmax))
+
     # 'Center freqs' of mel bands - uniformly spaced between limits
-    min_mel = hz_to_mel(fmin, htk=htk)
-    max_mel = hz_to_mel(fmax, htk=htk)
+    min_mel = hz_to_mel(float(fmin), htk=htk)
+    max_mel = hz_to_mel(float(fmax), htk=htk)
 
-    mels = np.linspace(min_mel, max_mel, n_mels)
+    mels = np.linspace(min_mel, max_mel, n_mels, dtype=dtype)
 
-    hz: np.ndarray = mel_to_hz(mels, htk=htk)
-    return hz
+    return np.asarray(mel_to_hz(mels, htk=htk))
 
 
 def tempo_frequencies(
-    n_bins: int, *, hop_length: int = 512, sr: float = 22050
+    n_bins: int,
+    *,
+    hop_length: int = 512,
+    sr: float = 22050,
+    dtype: npt.DTypeLike = np.float64,
 ) -> np.ndarray:
-    """Compute the frequencies (in beats per minute) corresponding
-    to an onset auto-correlation or tempogram matrix.
+    """Compute the frequencies (in beats per minute) corresponding to an onset auto-correlation or tempogram matrix.
 
     Parameters
     ----------
@@ -1743,6 +1309,9 @@ def tempo_frequencies(
         The number of samples between each bin
     sr : number > 0
         The audio sampling rate
+    dtype : np.dtype
+        The floating-point data type of the output array
+        (default: ``np.float64``).
 
     Returns
     -------
@@ -1759,7 +1328,7 @@ def tempo_frequencies(
     array([      inf,  2583.984,  1291.992, ...,     6.782,
                6.764,     6.747])
     """
-    bin_frequencies = np.zeros(int(n_bins), dtype=np.float64)
+    bin_frequencies = np.zeros(int(n_bins), dtype=dtype)
 
     bin_frequencies[0] = np.inf
     bin_frequencies[1:] = 60.0 * sr / (hop_length * np.arange(1.0, n_bins))
@@ -1768,10 +1337,13 @@ def tempo_frequencies(
 
 
 def fourier_tempo_frequencies(
-    *, sr: float = 22050, win_length: int = 384, hop_length: int = 512
+    *,
+    sr: float = 22050,
+    win_length: int = 384,
+    hop_length: int = 512,
+    dtype: npt.DTypeLike = np.float64,
 ) -> np.ndarray:
-    """Compute the frequencies (in beats per minute) corresponding
-    to a Fourier tempogram matrix.
+    """Compute the frequencies (in beats per minute) corresponding to a Fourier tempogram matrix.
 
     Parameters
     ----------
@@ -1781,6 +1353,9 @@ def fourier_tempo_frequencies(
         The number of frames per analysis window
     hop_length : int > 0
         The number of samples between each bin
+    dtype : np.dtype
+        The floating-point data type of the output array
+        (default: ``np.float64``).
 
     Returns
     -------
@@ -1796,34 +1371,12 @@ def fourier_tempo_frequencies(
     """
     # sr / hop_length gets the frame rate
     # multiplying by 60 turns frames / sec into frames / minute
-    return fft_frequencies(sr=sr * 60 / float(hop_length), n_fft=win_length)
-
-
-# A-weighting should be capitalized: suppress the naming warning
-@overload
-def A_weighting(
-    frequencies: _FloatLike_co, *, min_db: Optional[float] = ...
-) -> np.floating[Any]:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def A_weighting(
-    frequencies: _SequenceLike[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> np.ndarray:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def A_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
-    ...
+    return fft_frequencies(sr=sr * 60 / float(hop_length), n_fft=win_length, dtype=dtype)
 
 
 def A_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = -80.0
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
+    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: float | None = -80.0
+) -> np.floating | np.ndarray:
     """Compute the A-weighting of a set of frequencies.
 
     Parameters
@@ -1853,56 +1406,49 @@ def A_weighting(
     Get the A-weighting for CQT frequencies
 
     >>> import matplotlib.pyplot as plt
-    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin=librosa.note_to_hz('C1'))
+    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin="C1")
     >>> weights = librosa.A_weighting(freqs)
     >>> fig, ax = plt.subplots()
     >>> ax.plot(freqs, weights)
-    >>> ax.set(xlabel='Frequency (Hz)',
-    ...        ylabel='Weighting (log10)',
-    ...        title='A-Weighting of CQT frequencies')
+    >>> ax.set(
+    ...     xlabel="Frequency (Hz)",
+    ...     ylabel="Weighting (log10)",
+    ...     title="A-Weighting of CQT frequencies",
+    ... )
     """
-    f_sq = np.asanyarray(frequencies) ** 2.0
+    f_sq = np.asanyarray(frequencies)[()] ** 2.0
 
     const = np.array([12194.217, 20.598997, 107.65265, 737.86223]) ** 2.0
-    weights: np.ndarray = 2.0 + 20.0 * (
-        np.log10(const[0])
-        + 2 * np.log10(f_sq)
-        - np.log10(f_sq + const[0])
-        - np.log10(f_sq + const[1])
-        - 0.5 * np.log10(f_sq + const[2])
-        - 0.5 * np.log10(f_sq + const[3])
-    )
+    weights: np.ndarray
+    with np.errstate(divide="ignore"):
+        # Temporarily ignore div-by-zero warnings since min_db might clean
+        # them up later
+        weights = 2.0 + 20.0 * (
+            np.log10(const[0])
+            + 2 * np.log10(f_sq)
+            - np.log10(f_sq + const[0])
+            - np.log10(f_sq + const[1])
+            - 0.5 * np.log10(f_sq + const[2])
+            - 0.5 * np.log10(f_sq + const[3])
+        )
 
     if min_db is None:
+        if not np.all(np.isfinite(weights)):
+            # If we have any non-finite values, then we should return
+            # an array of NaNs
+            warnings.warn(
+                "A-weighting returned non-finite values. This is likely due to low (~0 Hz) frequencies.",
+                stacklevel=2,
+            )
         return weights
     else:
-        return np.maximum(min_db, weights)
-
-
-@overload
-def B_weighting(
-    frequencies: _FloatLike_co, *, min_db: Optional[float] = ...
-) -> np.floating[Any]:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def B_weighting(
-    frequencies: _SequenceLike[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> np.ndarray:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def B_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
-    ...
+        weights = np.maximum(min_db, weights)
+        return weights
 
 
 def B_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = -80.0
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
+    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: float | None = -80.0
+) -> np.floating | np.ndarray:
     """Compute the B-weighting of a set of frequencies.
 
     Parameters
@@ -1932,52 +1478,48 @@ def B_weighting(
     Get the B-weighting for CQT frequencies
 
     >>> import matplotlib.pyplot as plt
-    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin=librosa.note_to_hz('C1'))
+    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin="C1")
     >>> weights = librosa.B_weighting(freqs)
     >>> fig, ax = plt.subplots()
     >>> ax.plot(freqs, weights)
-    >>> ax.set(xlabel='Frequency (Hz)',
-    ...        ylabel='Weighting (log10)',
-    ...        title='B-Weighting of CQT frequencies')
+    >>> ax.set(
+    ...     xlabel="Frequency (Hz)",
+    ...     ylabel="Weighting (log10)",
+    ...     title="B-Weighting of CQT frequencies",
+    ... )
     """
-    f_sq = np.asanyarray(frequencies) ** 2.0
+    f_sq = np.asanyarray(frequencies)[()] ** 2.0
 
     const = np.array([12194.217, 20.598997, 158.48932]) ** 2.0
-    weights: np.ndarray = 0.17 + 20.0 * (
-        np.log10(const[0])
-        + 1.5 * np.log10(f_sq)
-        - np.log10(f_sq + const[0])
-        - np.log10(f_sq + const[1])
-        - 0.5 * np.log10(f_sq + const[2])
-    )
+    weights: np.ndarray
+    with np.errstate(divide="ignore"):
+        # Temporarily ignore div-by-zero warnings since min_db might clean
+        # them up later
+        weights = 0.17 + 20.0 * (
+            np.log10(const[0])
+            + 1.5 * np.log10(f_sq)
+            - np.log10(f_sq + const[0])
+            - np.log10(f_sq + const[1])
+            - 0.5 * np.log10(f_sq + const[2])
+        )
 
-    return weights if min_db is None else np.maximum(min_db, weights)
-
-
-@overload
-def C_weighting(
-    frequencies: _FloatLike_co, *, min_db: Optional[float] = ...
-) -> np.floating[Any]:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def C_weighting(
-    frequencies: _SequenceLike[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> np.ndarray:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def C_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
-    ...
+    if min_db is None:
+        if not np.all(np.isfinite(weights)):
+            # If we have any non-finite values, then we should return
+            # an array of NaNs
+            warnings.warn(
+                "B-weighting returned non-finite values. This is likely due to low (~0 Hz) frequencies.",
+                stacklevel=2,
+            )
+        return weights
+    else:
+        weights = np.maximum(min_db, weights)
+        return weights
 
 
 def C_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = -80.0
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
+    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: float | None = -80.0
+) -> np.floating | np.ndarray:
     """Compute the C-weighting of a set of frequencies.
 
     Parameters
@@ -2007,50 +1549,42 @@ def C_weighting(
     Get the C-weighting for CQT frequencies
 
     >>> import matplotlib.pyplot as plt
-    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin=librosa.note_to_hz('C1'))
+    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin="C1")
     >>> weights = librosa.C_weighting(freqs)
     >>> fig, ax = plt.subplots()
     >>> ax.plot(freqs, weights)
-    >>> ax.set(xlabel='Frequency (Hz)', ylabel='Weighting (log10)',
-    ...        title='C-Weighting of CQT frequencies')
+    >>> ax.set(
+    ...     xlabel="Frequency (Hz)",
+    ...     ylabel="Weighting (log10)",
+    ...     title="C-Weighting of CQT frequencies",
+    ... )
     """
-    f_sq = np.asanyarray(frequencies) ** 2.0
+    f_sq = np.asanyarray(frequencies)[()] ** 2.0
 
     const = np.array([12194.217, 20.598997]) ** 2.0
-    weights: np.ndarray = 0.062 + 20.0 * (
-        np.log10(const[0])
-        + np.log10(f_sq)
-        - np.log10(f_sq + const[0])
-        - np.log10(f_sq + const[1])
-    )
+    weights: np.ndarray
+    with np.errstate(divide="ignore"):
+        weights = 0.062 + 20.0 * (
+            np.log10(const[0]) + np.log10(f_sq) - np.log10(f_sq + const[0]) - np.log10(f_sq + const[1])
+        )
 
-    return weights if min_db is None else np.maximum(min_db, weights)
-
-
-@overload
-def D_weighting(
-    frequencies: _FloatLike_co, *, min_db: Optional[float] = ...
-) -> np.floating[Any]:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def D_weighting(
-    frequencies: _SequenceLike[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> np.ndarray:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def D_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = ...
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
-    ...
+    if min_db is None:
+        if not np.all(np.isfinite(weights)):
+            # If we have any non-finite values, then we should return
+            # an array of NaNs
+            warnings.warn(
+                "C-weighting returned non-finite values. This is likely due to low (~0 Hz) frequencies.",
+                stacklevel=2,
+            )
+        return weights
+    else:
+        weights = np.maximum(min_db, weights)
+        return weights
 
 
 def D_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: Optional[float] = -80.0
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
+    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: float | None = -80.0
+) -> np.floating | np.ndarray:
     """Compute the D-weighting of a set of frequencies.
 
     Parameters
@@ -2080,37 +1614,50 @@ def D_weighting(
     Get the D-weighting for CQT frequencies
 
     >>> import matplotlib.pyplot as plt
-    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin=librosa.note_to_hz('C1'))
+    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin="C1")
     >>> weights = librosa.D_weighting(freqs)
     >>> fig, ax = plt.subplots()
     >>> ax.plot(freqs, weights)
-    >>> ax.set(xlabel='Frequency (Hz)', ylabel='Weighting (log10)',
-    ...        title='D-Weighting of CQT frequencies')
+    >>> ax.set(
+    ...     xlabel="Frequency (Hz)",
+    ...     ylabel="Weighting (log10)",
+    ...     title="D-Weighting of CQT frequencies",
+    ... )
     """
-    f_sq = np.asanyarray(frequencies) ** 2.0
+    f_sq = np.asanyarray(frequencies)[()] ** 2.0
 
     const = np.array([8.3046305e-3, 1018.7, 1039.6, 3136.5, 3424, 282.7, 1160]) ** 2.0
-    weights: np.ndarray = 20.0 * (
-        0.5 * np.log10(f_sq)
-        - np.log10(const[0])
-        + 0.5
-        * (
-            +np.log10((const[1] - f_sq) ** 2 + const[2] * f_sq)
-            - np.log10((const[3] - f_sq) ** 2 + const[4] * f_sq)
-            - np.log10(const[5] + f_sq)
-            - np.log10(const[6] + f_sq)
+    weights: np.ndarray
+    with np.errstate(divide="ignore"):
+        weights = 20.0 * (
+            0.5 * np.log10(f_sq)
+            - np.log10(const[0])
+            + 0.5
+            * (
+                +np.log10((const[1] - f_sq) ** 2 + const[2] * f_sq)
+                - np.log10((const[3] - f_sq) ** 2 + const[4] * f_sq)
+                - np.log10(const[5] + f_sq)
+                - np.log10(const[6] + f_sq)
+            )
         )
-    )
 
     if min_db is None:
+        if not np.all(np.isfinite(weights)):
+            # If we have any non-finite values, then we should return
+            # an array of NaNs
+            warnings.warn(
+                "D-weighting returned non-finite values. This is likely due to low (~0 Hz) frequencies.",
+                stacklevel=2,
+            )
         return weights
     else:
-        return np.maximum(min_db, weights)
+        weights = np.maximum(min_db, weights)
+        return weights
 
 
 def Z_weighting(
-    frequencies: Sized, *, min_db: Optional[float] = None
-) -> np.ndarray:  # pylint: disable=invalid-name
+    frequencies: _ScalarOrSequence[_FloatLike_co], *, min_db: float | None = None
+) -> np.floating | np.ndarray:
     """Apply no weighting curve (aka Z-weighting).
 
     This function behaves similarly to `A_weighting`, `B_weighting`, etc.,
@@ -2140,16 +1687,16 @@ def Z_weighting(
     C_weighting
     D_weighting
     """
-    weights = np.zeros(len(frequencies))
+    f_arr = np.asanyarray(frequencies)[()]
+    weights: np.floating | np.ndarray = np.zeros_like(f_arr, dtype=np.float64)[()]
     if min_db is None:
         return weights
     else:
-        return np.maximum(min_db, weights)
+        weights = np.maximum(min_db, weights)
+        return weights
 
 
-WEIGHTING_FUNCTIONS: Dict[
-    Optional[str], Callable[..., Union[np.floating[Any], np.ndarray]]
-] = {
+WEIGHTING_FUNCTIONS: dict[str | None, Callable[..., np.floating | np.ndarray]] = {
     "A": A_weighting,
     "B": B_weighting,
     "C": C_weighting,
@@ -2159,30 +1706,9 @@ WEIGHTING_FUNCTIONS: Dict[
 }
 
 
-@overload
-def frequency_weighting(
-    frequencies: _FloatLike_co, *, kind: str = ..., **kwargs: Any
-) -> np.floating[Any]:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def frequency_weighting(
-    frequencies: _SequenceLike[_FloatLike_co], *, kind: str = ..., **kwargs: Any
-) -> np.ndarray:  # pylint: disable=invalid-name
-    ...
-
-
-@overload
-def frequency_weighting(
-    frequencies: _ScalarOrSequence[_FloatLike_co], *, kind: str = ..., **kwargs: Any
-) -> Union[np.floating[Any], np.ndarray]:  # pylint: disable=invalid-name
-    ...
-
-
 def frequency_weighting(
     frequencies: _ScalarOrSequence[_FloatLike_co], *, kind: str = "A", **kwargs: Any
-) -> Union[np.floating[Any], np.ndarray]:
+) -> np.floating | np.ndarray:
     """Compute the weighting of a set of frequencies.
 
     Parameters
@@ -2213,12 +1739,15 @@ def frequency_weighting(
     Get the A-weighting for CQT frequencies
 
     >>> import matplotlib.pyplot as plt
-    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin=librosa.note_to_hz('C1'))
-    >>> weights = librosa.frequency_weighting(freqs, kind='A')
+    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin="C1")
+    >>> weights = librosa.frequency_weighting(freqs, kind="A")
     >>> fig, ax = plt.subplots()
     >>> ax.plot(freqs, weights)
-    >>> ax.set(xlabel='Frequency (Hz)', ylabel='Weighting (log10)',
-    ...        title='A-Weighting of CQT frequencies')
+    >>> ax.set(
+    ...     xlabel="Frequency (Hz)",
+    ...     ylabel="Weighting (log10)",
+    ...     title="A-Weighting of CQT frequencies",
+    ... )
     """
     if isinstance(kind, str):
         kind = kind.upper()
@@ -2230,7 +1759,7 @@ def multi_frequency_weighting(
     *,
     kinds: Iterable[str] = "ZAC",
     **kwargs: Any,
-) -> np.ndarray:
+) -> npt.NDArray[np.float64]:
     """Compute multiple weightings of a set of frequencies.
 
     Parameters
@@ -2239,7 +1768,8 @@ def multi_frequency_weighting(
         One or more frequencies (in Hz)
     kinds : list or tuple or str
         An iterable of weighting kinds. e.g. `('Z', 'B')`, `'ZAD'`, `'C'`
-    **kwargs : keywords to pass to the weighting function.
+    **kwargs
+        Additional arguments to pass to the weighting function.
 
     Returns
     -------
@@ -2261,29 +1791,30 @@ def multi_frequency_weighting(
     Get the A, B, C, D, and Z weightings for CQT frequencies
 
     >>> import matplotlib.pyplot as plt
-    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin=librosa.note_to_hz('C1'))
-    >>> weightings = 'ABCDZ'
+    >>> freqs = librosa.cqt_frequencies(n_bins=108, fmin="C1")
+    >>> weightings = "ABCDZ"
     >>> weights = librosa.multi_frequency_weighting(freqs, kinds=weightings)
     >>> fig, ax = plt.subplots()
     >>> for label, w in zip(weightings, weights):
     ...     ax.plot(freqs, w, label=label)
-    >>> ax.set(xlabel='Frequency (Hz)', ylabel='Weighting (log10)',
-    ...        title='Weightings of CQT frequencies')
+    >>> ax.set(
+    ...     xlabel="Frequency (Hz)",
+    ...     ylabel="Weighting (log10)",
+    ...     title="Weightings of CQT frequencies",
+    ... )
     >>> ax.legend()
     """
-    return np.stack(
-        [frequency_weighting(frequencies, kind=k, **kwargs) for k in kinds], axis=0
-    )
+    return np.stack([frequency_weighting(frequencies, kind=k, **kwargs) for k in kinds], axis=0)
 
 
 def times_like(
-    X: Union[np.ndarray, float],
+    X: np.ndarray | float,
     *,
     sr: float = 22050,
     hop_length: int = 512,
-    n_fft: Optional[int] = None,
+    n_fft: int | None = None,
     axis: int = -1,
-) -> np.ndarray:
+) -> npt.NDArray[np.float64]:
     """Return an array of time values to match the time axis from a feature matrix.
 
     Parameters
@@ -2296,7 +1827,7 @@ def times_like(
     hop_length : int > 0 [scalar]
         number of samples between successive frames
     n_fft : None or int > 0 [scalar]
-        Optional: length of the FFT window.
+        Optional: length of the FFT frame.
         If given, time conversion will include an offset of ``n_fft // 2``
         to counteract windowing effects when using a non-centered STFT.
     axis : int [scalar]
@@ -2317,7 +1848,7 @@ def times_like(
     --------
     Provide a feature matrix input:
 
-    >>> y, sr = librosa.load(librosa.ex('trumpet'))
+    >>> y, sr = librosa.loadx("trumpet")
     >>> D = librosa.stft(y)
     >>> times = librosa.times_like(D, sr=sr)
     >>> times
@@ -2332,17 +1863,17 @@ def times_like(
              6.13935601e+01,   6.14167800e+01,   6.14400000e+01])
     """
     samples = samples_like(X, hop_length=hop_length, n_fft=n_fft, axis=axis)
-    time: np.ndarray = samples_to_time(samples, sr=sr)
+    time = np.asarray(samples_to_time(samples, sr=sr))
     return time
 
 
 def samples_like(
-    X: Union[np.ndarray, float],
+    X: np.ndarray | float,
     *,
     hop_length: int = 512,
-    n_fft: Optional[int] = None,
+    n_fft: int | None = None,
     axis: int = -1,
-) -> np.ndarray:
+) -> npt.NDArray[np.int_]:
     """Return an array of sample indices to match the time axis from a feature matrix.
 
     Parameters
@@ -2353,7 +1884,7 @@ def samples_like(
     hop_length : int > 0 [scalar]
         number of samples between successive frames
     n_fft : None or int > 0 [scalar]
-        Optional: length of the FFT window.
+        Optional: length of the FFT frame.
         If given, time conversion will include an offset of ``n_fft // 2``
         to counteract windowing effects when using a non-centered STFT.
     axis : int [scalar]
@@ -2374,7 +1905,7 @@ def samples_like(
     --------
     Provide a feature matrix input:
 
-    >>> y, sr = librosa.load(librosa.ex('trumpet'))
+    >>> y, sr = librosa.loadx("trumpet")
     >>> X = librosa.stft(y)
     >>> samples = librosa.samples_like(X)
     >>> samples
@@ -2387,60 +1918,25 @@ def samples_like(
     >>> samples
     array([      0,     512,    1024, ..., 1353728, 1354240, 1354752])
     """
-    # suppress type checks because mypy does not understand isscalar
     if np.isscalar(X):
-        frames = np.arange(X)  # type: ignore
+        frames = np.arange(X)
     else:
-        frames = np.arange(X.shape[axis])  # type: ignore
-    return frames_to_samples(frames, hop_length=hop_length, n_fft=n_fft)
-
-
-@overload
-def midi_to_svara_h(
-    midi: _FloatLike_co,
-    *,
-    Sa: _FloatLike_co,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> str:
-    ...
-
-
-@overload
-def midi_to_svara_h(
-    midi: np.ndarray,
-    *,
-    Sa: _FloatLike_co,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def midi_to_svara_h(
-    midi: Union[_FloatLike_co, np.ndarray],
-    *,
-    Sa: _FloatLike_co,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> Union[str, np.ndarray]:
-    ...
+        frames = np.arange(X.shape[axis])
+    return np.asarray(frames_to_samples(frames, hop_length=hop_length, n_fft=n_fft))
 
 
 @vectorize(excluded=["Sa", "abbr", "octave", "unicode"])
 def midi_to_svara_h(
-    midi: Union[_FloatLike_co, np.ndarray],
+    midi: _FloatLike_co | np.ndarray,
     *,
     Sa: _FloatLike_co,
     abbr: bool = True,
     octave: bool = True,
     unicode: bool = True,
-) -> Union[str, np.ndarray]:
+) -> str | npt.NDArray[np.str_]:
     """Convert MIDI numbers to Hindustani svara
+
+    Non-finite midi numbers (e.g., NaN, inf) will return an empty string.
 
     Parameters
     ----------
@@ -2506,6 +2002,9 @@ def midi_to_svara_h(
     >>> librosa.midi_to_svara_h([72, 73, 74], Sa=60, abbr=False)
     array(['Ṡa', 'ṙe', 'Ṙe'], dtype='<U3')
     """
+    if not np.isfinite(midi):
+        return ""
+
     SVARA_MAP = [
         "Sa",
         "re",
@@ -2521,7 +2020,7 @@ def midi_to_svara_h(
         "Ni",
     ]
 
-    SVARA_MAP_SHORT = list(s[0] for s in SVARA_MAP)
+    SVARA_MAP_SHORT = [s[0] for s in SVARA_MAP]
 
     # mypy does not understand vectorization
     svara_num = int(np.round(midi - Sa))  # type: ignore
@@ -2546,42 +2045,6 @@ def midi_to_svara_h(
     return svara
 
 
-@overload
-def hz_to_svara_h(
-    frequencies: _FloatLike_co,
-    *,
-    Sa: _FloatLike_co,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> str:
-    ...
-
-
-@overload
-def hz_to_svara_h(
-    frequencies: _SequenceLike[_FloatLike_co],
-    *,
-    Sa: _FloatLike_co,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def hz_to_svara_h(
-    frequencies: _ScalarOrSequence[_FloatLike_co],
-    *,
-    Sa: _FloatLike_co,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> Union[str, np.ndarray]:
-    ...
-
-
 def hz_to_svara_h(
     frequencies: _ScalarOrSequence[_FloatLike_co],
     *,
@@ -2589,7 +2052,7 @@ def hz_to_svara_h(
     abbr: bool = True,
     octave: bool = True,
     unicode: bool = True,
-) -> Union[str, np.ndarray]:
+) -> str | npt.NDArray[np.str_]:
     """Convert frequencies (in Hz) to Hindustani svara
 
     Note that this conversion assumes 12-tone equal temperament.
@@ -2635,7 +2098,7 @@ def hz_to_svara_h(
     --------
     Convert Sa in three octaves:
 
-    >>> librosa.hz_to_svara_h([261/2, 261, 261*2], Sa=261)
+    >>> librosa.hz_to_svara_h([261 / 2, 261, 261 * 2], Sa=261)
     ['Ṣ', 'S', 'Ṡ']
 
     Convert one octave worth of frequencies with full names:
@@ -2645,50 +2108,17 @@ def hz_to_svara_h(
     ['Sa', 're', 'Re', 'ga', 'Ga', 'ma', 'Ma', 'Pa', 'dha', 'Dha', 'ni', 'Ni']
     """
     midis = hz_to_midi(frequencies)
-    return midi_to_svara_h(
-        midis, Sa=hz_to_midi(Sa), abbr=abbr, octave=octave, unicode=unicode
-    )
-
-
-@overload
-def note_to_svara_h(
-    notes: str, *, Sa: str, abbr: bool = ..., octave: bool = ..., unicode: bool = ...
-) -> str:
-    ...
-
-
-@overload
-def note_to_svara_h(
-    notes: _IterableLike[str],
-    *,
-    Sa: str,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def note_to_svara_h(
-    notes: Union[str, _IterableLike[str]],
-    *,
-    Sa: str,
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> Union[str, np.ndarray]:
-    ...
+    return midi_to_svara_h(midis, Sa=float(hz_to_midi(Sa)), abbr=abbr, octave=octave, unicode=unicode)
 
 
 def note_to_svara_h(
-    notes: Union[str, _IterableLike[str]],
+    notes: str | _IterableLike[str],
     *,
     Sa: str,
     abbr: bool = True,
     octave: bool = True,
     unicode: bool = True,
-) -> Union[str, np.ndarray]:
+) -> str | npt.NDArray[np.str_]:
     """Convert western notes to Hindustani svara
 
     Note that this conversion assumes 12-tone equal temperament.
@@ -2736,66 +2166,27 @@ def note_to_svara_h(
 
     Examples
     --------
-    >>> librosa.note_to_svara_h(['C4', 'G4', 'C5', 'G5'], Sa='C5')
+    >>> librosa.note_to_svara_h(["C4", "G4", "C5", "G5"], Sa="C5")
     ['Ṣ', 'P̣', 'S', 'P']
     """
     midis = note_to_midi(notes, round_midi=False)
 
-    return midi_to_svara_h(
-        midis, Sa=note_to_midi(Sa), abbr=abbr, octave=octave, unicode=unicode
-    )
+    return midi_to_svara_h(midis, Sa=float(note_to_midi(Sa)), abbr=abbr, octave=octave, unicode=unicode)
 
 
-@overload
+@vectorize(excluded=["Sa", "mela", "abbr", "octave", "unicode"])
 def midi_to_svara_c(
-    midi: _FloatLike_co,
+    midi: _FloatLike_co | np.ndarray,
     *,
     Sa: _FloatLike_co,
-    mela: Union[int, str],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> str:
-    ...
-
-
-@overload
-def midi_to_svara_c(
-    midi: np.ndarray,
-    *,
-    Sa: _FloatLike_co,
-    mela: Union[int, str],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def midi_to_svara_c(
-    midi: Union[float, np.ndarray],
-    *,
-    Sa: _FloatLike_co,
-    mela: Union[int, str],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> Union[str, np.ndarray]:
-    ...
-
-
-@vectorize(excluded=["Sa", "mela", "abbr", "octave", "unicode"])  # type: ignore
-def midi_to_svara_c(
-    midi: Union[float, np.ndarray],
-    *,
-    Sa: _FloatLike_co,
-    mela: Union[int, str],
+    mela: int | str,
     abbr: bool = True,
     octave: bool = True,
     unicode: bool = True,
-) -> Union[str, np.ndarray]:
+) -> str | npt.NDArray[np.str_]:
     """Convert MIDI numbers to Carnatic svara within a given melakarta raga
+
+    Non-finite midi numbers (e.g., NaN, inf) will return an empty string.
 
     Parameters
     ----------
@@ -2839,7 +2230,10 @@ def midi_to_svara_c(
     mela_to_svara
     list_mela
     """
-    svara_num = int(np.round(midi - Sa))
+    if not np.isfinite(midi):
+        return ""
+
+    svara_num = int(np.round(midi - float(Sa)))
 
     svara_map = notation.mela_to_svara(mela, abbr=abbr, unicode=unicode)
 
@@ -2860,54 +2254,15 @@ def midi_to_svara_c(
     return svara
 
 
-@overload
 def hz_to_svara_c(
-    frequencies: float,
+    frequencies: float | np.ndarray,
     *,
     Sa: float,
-    mela: Union[int, str],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> str:
-    ...
-
-
-@overload
-def hz_to_svara_c(
-    frequencies: np.ndarray,
-    *,
-    Sa: float,
-    mela: Union[int, str],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def hz_to_svara_c(
-    frequencies: Union[float, np.ndarray],
-    *,
-    Sa: float,
-    mela: Union[int, str],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> Union[str, np.ndarray]:
-    ...
-
-
-def hz_to_svara_c(
-    frequencies: Union[float, np.ndarray],
-    *,
-    Sa: float,
-    mela: Union[int, str],
+    mela: int | str,
     abbr: bool = True,
     octave: bool = True,
     unicode: bool = True,
-) -> Union[str, np.ndarray]:
+) -> str | npt.NDArray[np.str_]:
     """Convert frequencies (in Hz) to Carnatic svara
 
     Note that this conversion assumes 12-tone equal temperament.
@@ -2920,7 +2275,7 @@ def hz_to_svara_c(
     Sa : positive number
         Frequency (in Hz) of the reference Sa.
 
-    mela : int [1, 72] or string
+    mela : int [1, 72] or str
         The melakarta raga to use.
 
     abbr : bool
@@ -2957,7 +2312,7 @@ def hz_to_svara_c(
     --------
     Convert Sa in three octaves:
 
-    >>> librosa.hz_to_svara_c([261/2, 261, 261*2], Sa=261, mela='kanakangi')
+    >>> librosa.hz_to_svara_c([261 / 2, 261, 261 * 2], Sa=261, mela="kanakangi")
     ['Ṣ', 'S', 'Ṡ']
 
     Convert one octave worth of frequencies using melakarta #36:
@@ -2967,59 +2322,18 @@ def hz_to_svara_c(
     ['S', 'R₁', 'R₂', 'R₃', 'G₃', 'M₁', 'M₂', 'P', 'D₁', 'D₂', 'D₃', 'N₃']
     """
     midis = hz_to_midi(frequencies)
-    return midi_to_svara_c(
-        midis, Sa=hz_to_midi(Sa), mela=mela, abbr=abbr, octave=octave, unicode=unicode
-    )
-
-
-@overload
-def note_to_svara_c(
-    notes: str,
-    *,
-    Sa: str,
-    mela: Union[str, int],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> str:
-    ...
-
-
-@overload
-def note_to_svara_c(
-    notes: _IterableLike[str],
-    *,
-    Sa: str,
-    mela: Union[str, int],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
-
-
-@overload
-def note_to_svara_c(
-    notes: Union[str, _IterableLike[str]],
-    *,
-    Sa: str,
-    mela: Union[str, int],
-    abbr: bool = ...,
-    octave: bool = ...,
-    unicode: bool = ...,
-) -> Union[str, np.ndarray]:
-    ...
+    return midi_to_svara_c(midis, Sa=float(hz_to_midi(Sa)), mela=mela, abbr=abbr, octave=octave, unicode=unicode)
 
 
 def note_to_svara_c(
-    notes: Union[str, _IterableLike[str]],
+    notes: str | _IterableLike[str],
     *,
     Sa: str,
-    mela: Union[str, int],
+    mela: str | int,
     abbr: bool = True,
     octave: bool = True,
     unicode: bool = True,
-) -> Union[str, np.ndarray]:
+) -> str | npt.NDArray[np.str_]:
     """Convert western notes to Carnatic svara
 
     Note that this conversion assumes 12-tone equal temperament.
@@ -3071,55 +2385,31 @@ def note_to_svara_c(
 
     Examples
     --------
-    >>> librosa.note_to_svara_h(['C4', 'G4', 'C5', 'D5', 'G5'], Sa='C5', mela=1)
+    >>> librosa.note_to_svara_h(["C4", "G4", "C5", "D5", "G5"], Sa="C5", mela=1)
     ['Ṣ', 'P̣', 'S', 'G₁', 'P']
     """
     midis = note_to_midi(notes, round_midi=False)
 
-    return midi_to_svara_c(
-        midis, Sa=note_to_midi(Sa), mela=mela, abbr=abbr, octave=octave, unicode=unicode
-    )
-
-
-@overload
-def hz_to_fjs(
-    frequencies: _FloatLike_co,
-    *,
-    fmin: Optional[float] = ...,
-    unison: Optional[str] = ...,
-    unicode: bool = ...,
-) -> str:
-    ...
-
-
-@overload
-def hz_to_fjs(
-    frequencies: _SequenceLike[_FloatLike_co],
-    *,
-    fmin: Optional[float] = ...,
-    unison: Optional[str] = ...,
-    unicode: bool = ...,
-) -> np.ndarray:
-    ...
+    return midi_to_svara_c(midis, Sa=float(note_to_midi(Sa)), mela=mela, abbr=abbr, octave=octave, unicode=unicode)
 
 
 def hz_to_fjs(
     frequencies: _ScalarOrSequence[_FloatLike_co],
     *,
-    fmin: Optional[float] = None,
-    unison: Optional[str] = None,
+    fmin: _FloatLike_co | str | None = None,
+    unison: str | None = None,
     unicode: bool = False,
-) -> Union[str, np.ndarray]:
-    """Convert one or more frequencies (in Hz) from a just intonation
-    scale to notes in FJS notation.
+) -> str | npt.NDArray[np.str_]:
+    """Convert one or more frequencies (in Hz) from a just intonation scale to notes in FJS notation.
 
     Parameters
     ----------
     frequencies : float or iterable of float
         Input frequencies, specified in Hz
-    fmin : float (optional)
+    fmin : float or str (optional)
         The minimum frequency, corresponding to a unison note.
-        If not provided, it will be inferred as `min(frequencies)`
+        If not provided, it will be inferred as `min(frequencies)`.
+        Can be provided as a number in Hz or a note name in SPN format (e.g., 'C2').
     unison : str (optional)
         The name of the unison note.
         If not provided, it will be inferred as the scientific pitch
@@ -3158,13 +2448,13 @@ def hz_to_fjs(
     array(['A', 'B♭₅', 'B', 'C₅', 'C♯⁵', 'D', 'D♯⁵', 'E', 'F₅', 'F♯⁵', 'G₅',
        'G♯⁵', 'A', 'B♭₅', 'B', 'C₅', 'C♯⁵', 'D', 'D♯⁵', 'E', 'F₅', 'F♯⁵',
        'G₅', 'G♯⁵'], dtype='<U3')
-
     """
     if fmin is None:
-        # mypy doesn't know that min can handle scalars
-        fmin = np.min(frequencies)  # type: ignore
+        fmin = np.min(frequencies)
+    elif isinstance(fmin, str):
+        fmin = float(note_to_hz(fmin))
     if unison is None:
-        unison = hz_to_note(fmin, octave=False, unicode=False)
+        unison = str(hz_to_note(fmin, octave=False, unicode=False))
 
     if np.isscalar(frequencies):
         # suppress type check - mypy does not understand scalar checks
@@ -3172,5 +2462,4 @@ def hz_to_fjs(
     else:
         intervals = np.asarray(frequencies) / fmin
 
-    # mypy does not understand vectorization
-    return notation.interval_to_fjs(intervals, unison=unison, unicode=unicode)  # type: ignore
+    return notation.interval_to_fjs(intervals, unison=unison, unicode=unicode)

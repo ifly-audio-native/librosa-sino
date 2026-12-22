@@ -113,6 +113,38 @@ Contributors
 * BenedictSt <https://github.com/BenedictSt>
 * Scott VanRavenswaay <https://github.com/scottvr>
 * David Südholt <https://github.com/dsuedholt>
+* Suhas Holla Karkada Chandrashekar <https://github.com/suhashollakc>
+* Gopesh Pandey <https://github.com/Gopesh111>
+* Daniel Fernandes <https://github.com/danferns>
+* Ethan Cajetan Menezes <https://github.com/ethan89009>
+* Valerian Coelho <https://github.com/ValerianCoelho>
+* Imrul Huda <https://github.com/imrulhuda>
+* ejwong <https://github.com/ejwong24>
+* AD <https://github.com/AsymptotaX>
+* Daniel Haas B <https://github.com/Daniel-Haas-B>
+* Joren Hammudoglu <https://github.com/jorenham>
+* Cameron Brooks <https://github.com/brookcs3>
+* Petra Kuhnle <https://github.com/petrakuhnle>
+* cookesan <https://github.com/cookesan>
+* Haydn Lam <https://github.com/haydnllh>
+* Fadel Akram <https://github.com/afadel151>
+* emilazy <https://github.com/emilazy>
+* Ale Lloveras <https://github.com/MLsound>
+* Kayvan Zahiri <https://github.com/Kayvan-Zahiri>
+* Jyotishman Das <https://github.com/rishi02102017>
+* Ge (Sean) Li <https://github.com/galleonli>
+* MUGUNDAN <https://github.com/MugundanMCW>
+* Rajit Sareen <https://github.com/rajit-sareen>
+* Gavin Branaa <https://github.com/tritsystem>
+* Isaac Hernandez <https://github.com/isaacsight>
+* Yuna Cho <https://github.com/Hiyuuna>
+* Michael Chechin <https://github.com/mikech76>
+* Flávio César <https://github.com/flavio-cesar>
+* Mark Colley <https://github.com/M-Colley>
+* Arham Begani <https://github.com/Arham-Begani>
+* Manoj Kumar Thapa <https://github.com/iammanoj807>
+* Danish Bhat <https://github.com/danish293>
+
 
 Some feature extraction code was based on <https://github.com/ronw/frontend> by Ron Weiss.
 
@@ -120,5 +152,8 @@ Large portions of librosa were ported from MATLAB code by Dan Ellis <http://www.
 
 Some spectral features were ported from original MATLAB implementations by Erik Schmidt and Jeff Scott
 at the Drexel METlab <http://music.ece.drexel.edu/>
+
+From version 1.1, several functions have been ported or re-implemented to match functionality provided by the *libfmp*
+<https://github.com/groupmm/libfmp/> package originally by Meinard Müller and Frank Zalkow.
 
 Additional thanks to Emanuele Coviello and Erik Schmidt for testing, bug reports and fixes.

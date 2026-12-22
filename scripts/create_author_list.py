@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Script to retrieve contributors from GitHub API.
 Modified to use urllib (instead of requests) for Python 3.13.
 Added URL scheme validation to mitigate Bandit's B310 warning.
 """
 
-import urllib.request
-import urllib.error  # For handling HTTP and URL errors
-import urllib.parse  # For parsing URLs to validate the scheme
 import json  # For JSON parsing
 import operator
+import urllib.error  # For handling HTTP and URL errors
+import urllib.parse  # For parsing URLs to validate the scheme
+import urllib.request
 
 
 def validate_url(url):
@@ -84,9 +83,7 @@ def get_contributors(repo_owner, repo_name):
                 # Although HTTPError is raised for non-200 statuses,
                 # we check status_code here for consistency with the original script.
                 if status_code != 200:
-                    raise Exception(
-                        f"Failed to retrieve contributors: {json_data.get('message', 'Unknown error')}"
-                    )
+                    raise Exception(f"Failed to retrieve contributors: {json_data.get('message', 'Unknown error')}")
 
                 # Process each contributor in the JSON response.
                 for contributor in json_data:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # librosa documentation build configuration file, created by
 # sphinx-quickstart on Tue Jun 25 13:12:33 2013.
@@ -11,47 +10,30 @@
 # All configuration values have a default; values that are commented out
 # serve to show the default.
 
-#
-# To build multi-versions, run the following at the base directory
-#   $ sphinx-multiversion docs/ build/html/
-#
-
+import importlib.util
 import os
 import sys
 from pathlib import Path
-import sphinx
 
-# If extensions (or modules to document with autodoc) are in another directory,
-# add these directories to sys.path here. If the directory is relative to the
-# documentation root, use os.path.abspath to make it absolute, like shown here.
-# sys.path.insert(0, os.path.abspath("../"))
-
-# This song and dance enables builds from outside the docs directory
-srcpath = os.path.abspath(Path(os.path.dirname(__file__)) / "..")
-sys.path.insert(0, srcpath)
-
-# Purge old imports, trying to hack around sphinx-multiversion global environment
-removals = [_ for _ in sys.modules if "librosa" in _]
-for _ in removals:
-    del sys.modules[_]
+# Enable builds from outside the docs directory
+srcpath = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(srcpath))
 
 # -- General configuration ----------------------------------------------------
 
-# If your documentation needs a minimal Sphinx version, state it here.
-if sphinx.__version__ < "2.0":
-    raise RuntimeError("Sphinx 2.0 or newer is required")
-
-needs_sphinx = "2.0"
+needs_sphinx = "8.2"
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the
 # built documents.
 
-from importlib.machinery import SourceFileLoader
-
-librosa_version = SourceFileLoader(
-    "librosa.version", os.path.abspath(Path(srcpath) / "librosa" / "version.py")
-).load_module()
+spec = importlib.util.spec_from_file_location(
+    "librosa.version", srcpath / "librosa" / "version.py"
+)
+if spec is None or spec.loader is None:
+    raise ImportError("Could not load librosa.version")
+librosa_version = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(librosa_version)
 
 # The short X.Y version.
 version = librosa_version.short_version
@@ -68,22 +50,21 @@ extensions = [
     "sphinx.ext.mathjax",
     "sphinx_gallery.gen_gallery",  # advanced examples
     "sphinx_copybutton",  # code example copy button
+    "sphinx_design",
     "numpydoc",  # docstring examples
     "sphinxcontrib.inkscapeconverter",  # used for badge / logo conversion in tex
-    "sphinx_multiversion",  # historical builds
-    "sphinx_rtd_theme",  # for proper jquery behavior
-    "sphinxcontrib.googleanalytics",  # google analytics
+    "sphinxcontrib.mermaid",  # mermaid diagrams
+    "pydata_sphinx_theme",  # theme for docs
+    "myst_parser",  # markdown support for CONTRIBUTING.md inclusion
 ]
+
+mermaid_version = "12.3.0"
 
 # Generate plots for example sections
 if "LIBROSA_DOC_DEBUG" in os.environ:
     numpydoc_use_plots = False
 else:
-    extensions.extend([
-            "numpydoc",  # docstring examples
-            "matplotlib.sphinxext.plot_directive",  # docstring examples
-        ]
-    )
+    extensions.append("matplotlib.sphinxext.plot_directive")
     numpydoc_use_plots = True
 
 
@@ -107,7 +88,7 @@ numpydoc_show_class_members = False
 # ----------------------------------
 # Copybutton configs
 # ----------------------------------
-copybutton_exclude = '.linenos, .gp'
+copybutton_exclude = ".linenos, .gp"
 
 # ------------------------------------------------------------------------------
 # Plot
@@ -116,65 +97,112 @@ plot_pre_code = (
     doctest_global_setup
     + """
 import matplotlib
+import matplotlib.style
 import librosa
-matplotlib.rcParams['figure.constrained_layout.use'] = True
 """
 )
 plot_include_source = True
 plot_html_show_source_link = False
-plot_formats = [("png", 100), ("pdf", 100)]
+
+# Environment-aware DPI configuration (80 for CI / preview builds, 100 for default local/production)
+default_dpi = (
+    80 if ("CI" in os.environ or "LIBROSA_DOC_DEBUG" in os.environ) else 100
+)
+doc_dpi = int(os.environ.get("LIBROSA_DOC_DPI", default_dpi))
+
+plot_formats = [("png", doc_dpi)]
 plot_html_show_formats = False
 
-font_size = 12  # 13*72/96.0  # 13 px
+from cycler import cycler
 
+# Read the style sheet into a dictionary and assign it globally to the directive
+# This guarantees it overrides the factory defaults applied during each snippet reset
 plot_rcparams = {
-    "font.size": font_size,
+    "axes.prop_cycle": cycler(
+        "color",
+        [
+            "#3f90da",
+            "#ffa90e",
+            "#bd1f01",
+            "#94a4a2",
+            "#832db6",
+            "#a96b59",
+            "#e76300",
+            "#b9ac70",
+            "#717581",
+            "#92dadd",
+        ],
+    ),
+    "font.size": 10,
     "legend.loc": "upper right",
     "legend.frameon": True,
     "legend.framealpha": 0.95,
-    "axes.xmargin": 0,
-    "axes.ymargin": 0,
-    "axes.titlesize": font_size,
-    "axes.labelsize": font_size,
-    "xtick.labelsize": font_size,
-    "ytick.labelsize": font_size,
-    "legend.fontsize": font_size,
+    "legend.fontsize": 9,
+    "axes.titlesize": 12,
+    "axes.labelsize": 10,
+    "axes.spines.left": True,
+    "axes.spines.bottom": True,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "xtick.labelsize": 9,
+    "ytick.labelsize": 9,
+    "xtick.major.size": 4.0,
+    "xtick.minor.size": 2.0,
+    "xtick.major.width": 0.8,
+    "ytick.major.width": 0.8,
+    "xtick.color": "0.15",
+    "ytick.color": "0.15",
+    "figure.autolayout": False,
+    "figure.constrained_layout.use": True,
     "figure.subplot.bottom": 0.2,
     "figure.subplot.left": 0.2,
     "figure.subplot.right": 0.9,
     "figure.subplot.top": 0.85,
-    "figure.subplot.wspace": 0.4,
+    # "figure.subplot.wspace": 0.4,
+    "figure.dpi": doc_dpi,
+    "savefig.dpi": doc_dpi,
+    "text.hinting": "none",
     "text.usetex": False,
+    "lines.linewidth": 1.5,
+    "lines.antialiased": True,
 }
 
 
-def reset_mpl(gallery_conf, fname):
-    global plot_rcparams
-
+def reset_mpl():
     import matplotlib
     import matplotlib.pyplot as plt
-    import librosa
 
     matplotlib.rcParams.update(**plot_rcparams)
-
-    # Only use constrained layout in 0.8 and above
-    matplotlib.rcParams["figure.constrained_layout.use"] = True
     plt.close("all")
+
+
+def reset_numpy_printoptions(gallery_conf, fname):  # noqa: ARG001
+    # gallery_conf and fname are required by sphinx-gallery's reset_modules interface and are unused in this method
+    import numpy as np
+
+    np.set_printoptions(precision=3, suppress=True)
+    reset_mpl()
 
 
 # Gallery
 sphinx_gallery_conf = {
-    "examples_dirs": "examples/",
-    "gallery_dirs": "auto_examples",
+    "filename_pattern": r"/.*",
+    "examples_dirs": ["tutorials/"],
+    "gallery_dirs": ["auto_tutorials"],
     "backreferences_dir": None,
     "matplotlib_animations": True,
     "reference_url": {
         "librosa": None,
     },
-    "reset_modules": (reset_mpl,),
+    "reset_modules": (reset_numpy_printoptions,),
     "capture_repr": ("_repr_html_",),
+    "within_subsection_order": "FileNameSortKey",
+    "download_all_examples": False,
+    "remove_config_comments": True,
+    "show_memory": False,
+    "write_computation_times": False,
+    "notebook_extensions": [],
 }
-
 
 
 intersphinx_mapping = {
@@ -192,6 +220,10 @@ intersphinx_mapping = {
     "mir_eval": ("https://mir-eval.readthedocs.io/latest/", None),
     "joblib": ("https://joblib.readthedocs.io/en/stable/", None),
     "IPython": ("https://ipython.readthedocs.io/en/stable/", None),
+    "sounddevice": (
+        "https://python-sounddevice.readthedocs.io/en/latest/",
+        None,
+    ),
 }
 
 
@@ -200,32 +232,16 @@ templates_path = [
     "_templates",
 ]
 
-html_sidebars = {"*": ["versions.html"]}
-
-
 # The suffix of source filenames.
 source_suffix = ".rst"
 
 # The encoding of source files.
-source_encoding = "utf-8-sig"
-
 # The master toctree document.
 master_doc = "index"
 
 # General information about the project.
 project = "librosa"
-copyright = "2013--2025, librosa development team"
-
-
-# The language for content autogenerated by Sphinx. Refer to documentation
-# for a list of supported languages.
-# language = None
-
-# There are two options for replacing |today|: either, you set today to some
-# non-false value, then it is used:
-# today = ''
-# Else, today_fmt is used as the format for a strftime call.
-# today_fmt = '%B %d, %Y'
+copyright = "2013--2026, librosa development team"
 
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
@@ -248,17 +264,9 @@ show_authors = False
 # The name of the Pygments (syntax highlighting) style to use.
 pygments_style = "sphinx"
 
-# A list of ignored prefixes for module index sorting.
-# modindex_common_prefix = []
-
 # -- Options for HTML output -------------------------------------------------
-import sphinx_rtd_theme
 
-html_theme = "sphinx_rtd_theme"
-# html_theme_path = [sphinx_rtd_theme.get_html_theme_path()]
-
-# The theme to use for HTML and HTML Help pages.  See the documentation for
-# a list of builtin themes.
+html_theme = "pydata_sphinx_theme"
 
 # If false, no module index is generated.
 html_domain_indices = True
@@ -268,41 +276,67 @@ html_use_index = True
 
 html_use_modindex = True
 
-# If true, the index is split into individual pages for each letter.
-# html_split_index = False
-
-# If true, links to the reST sources are added to the pages.
-# html_show_sourcelink = True
-
-# If true, "Created using Sphinx" is shown in the HTML footer. Default is True.
-# html_show_sphinx = True
-
-# If true, "(C) Copyright ..." is shown in the HTML footer. Default is True.
-# html_show_copyright = True
-
-# If true, an OpenSearch description file will be output, and all pages will
-# contain a <link> tag referring to it.  The value of this option must be the
-# base URL from which the finished HTML is served.
-# html_use_opensearch = ''
-
-# This is the file name suffix for HTML files (e.g. ".xhtml").
-# html_file_suffix = None
-
 # Output file base name for HTML help builder.
 htmlhelp_basename = "librosadoc"
 
 html_logo = "img/librosa_logo_text.svg"
 
 html_theme_options = {
-    "logo_only": True,
-    "style_nav_header_background": "white",
-    # "analytics_id": "UA-171031946-1",
+    "logo": {
+        "alt_text": "librosa",
+        "image_light": "img/librosa_logo_text.svg",
+        "image_dark": "img/librosa_logo_dark.svg",
+    },
+    "analytics": {
+        "google_analytics_id": "UA-171031946-1",
+    },
+    "switcher": {
+        "json_url": "https://librosa.org/doc/versions.json",
+        "version_match": version,
+    },
+    "icon_links": [
+        {
+            "name": "GitHub",
+            "url": "https://github.com/librosa/librosa",
+            "icon": "fa-brands fa-square-github",
+            "type": "fontawesome",
+        },
+        {
+            "name": "GitHub Issues",
+            "url": "https://github.com/librosa/librosa/issues",
+            "icon": "fa-classic fa-bug",
+            "type": "fontawesome",
+        },
+        {
+            "name": "Discussion",
+            "url": "https://groups.google.com/forum/#!forum/librosa",
+            "icon": "fa-classic fa-comments",
+            "type": "fontawesome",
+        },
+        {
+            "name": "Blog",
+            "url": "https://librosa.org/blog/",
+            "icon": "fa-solid fa-pen-nib",
+            "type": "fontawesome",
+        },
+    ],
+    "navbar_end": ["version-switcher", "theme-switcher", "navbar-icon-links"],
+    "navbar_align": "left",
+    "show_nav_level": 1,
+    "show_version_warning_banner": True,
+    "sticky_banners": True,
 }
 html_static_path = ["_static"]
 html_css_files = [
     "css/custom.css",
 ]
+html_show_sourcelink = False
 
+# Sourcelinks are disabled above, so nothing references the reST sources and
+# there is no reason to ship them.
+html_copy_source = False
+
+html_context = {"default_mode": "light"}
 # -- Options for analytics ----------------------------------------------------
 googleanalytics_id = "UA-171031946-1"
 
@@ -342,34 +376,19 @@ latex_engine = "xelatex"
 # the title page.
 latex_logo = "img/librosa_logo_text.png"
 
-# For "manual" documents, if this is true, then toplevel headings are parts,
-# not chapters.
-# latex_use_parts = False
-
-# If true, show page references after internal links.
-# latex_show_pagerefs = False
-
-# If true, show URL addresses after external links.
-# latex_show_urls = False
-
-# Documents to append as an appendix to all manuals.
-# latex_appendices = []
-
-# If false, no module index is generated.
-# latex_domain_indices = True
-
-
 # -- Options for manual page output --------------------------------------------
 
 # One entry per manual page. List of tuples
 # (source start file, name, description, authors, manual section).
 man_pages = [
-    ("index", "librosa", "librosa Documentation", ["The librosa development team"], 1)
+    (
+        "index",
+        "librosa",
+        "librosa Documentation",
+        ["The librosa development team"],
+        1,
+    )
 ]
-
-# If true, show URL addresses after external links.
-# man_show_urls = False
-
 
 # -- Options for Texinfo output ------------------------------------------------
 
@@ -388,31 +407,32 @@ texinfo_documents = [
     )
 ]
 
-# Documents to append as an appendix to all manuals.
-# texinfo_appendices = []
-
-# If false, no module index is generated.
-# texinfo_domain_indices = True
-
-# How to display URL addresses: 'footnote', 'no', or 'inline'.
-# texinfo_show_urls = 'footnote'
-
 autodoc_member_order = "bysource"
 autodoc_typehints = "none"
 
-smv_branch_whitelist = (
-    r"^main$"  # build main branch, and anything relating to documentation
-)
-smv_tag_whitelist = (
-    r"^((0\.9\.2)|(0\.10\.2)|(0\.11\.\d+))$"  # use this for final builds
-)
-smv_released_pattern = r".*tags.*"
-smv_remote_whitelist = r"^origin$"
-smv_prefer_remote_refs = True
-# Set the latest version via command-line
-#  $ sphinx-multiversion -D smv_latest_version=$(./scripts/get_latest_release.sh) docs build/html
-# smv_latest_version = version
-
-
 linkcheck_allow_unauthorized = True
-linkcheck_ignore = ['https://www.ee.columbia.edu/~dpwe/resources/.*']
+linkcheck_retries = 5
+linkcheck_timeout = 10
+linkcheck_workers = 10
+linkcheck_report_timeouts_as_broken = False
+linkcheck_ignore = [
+    "https://www.ee.columbia.edu/~dpwe/resources/.*",
+    "https://htk.eng.cam.ac.uk/.*",
+    # Ignore broken links to publishers, as they throttle scrapers
+    "https://zenodo.org/.*",
+    "https://transactions.ismir.net/.*",
+]
+
+
+def skip_matplotlib_inherited(app, what, name, obj, skip, options):  # noqa: ARG001
+    # app, what, name, and options are required by Sphinx's autodoc-skip-member interface and are unused in this method
+    """Filter out inherited matplotlib methods from autodoc."""
+    mod = getattr(obj, "__module__", "")
+    if mod and mod.startswith("matplotlib"):
+        return True
+    return skip
+
+
+def setup(app):
+    # Ensure you append to the existing setup function if you already have one
+    app.connect("autodoc-skip-member", skip_matplotlib_inherited)

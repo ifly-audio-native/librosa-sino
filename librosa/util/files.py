@@ -1,23 +1,22 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Utility functions for dealing with files"""
+
 from __future__ import annotations
-from typing import List, Optional, Union, Any, Set
 
-import os
-import glob
-import json
-import msgpack
 import contextlib
-import sys
-
+import glob
+import html as html_lib
+import json
+import os
+import tomllib
 from importlib import resources
+from typing import Any
 
+import msgpack
 import pooch
 
-from .exceptions import ParameterError
+from ..exceptions import ParameterKeyError, ParameterValueError
 from ..version import version as librosa_version
-
 
 __all__ = [
     "find_files",
@@ -30,38 +29,31 @@ __all__ = [
 
 # Instantiate the pooch
 __data_path = os.environ.get("LIBROSA_DATA_DIR", pooch.os_cache("librosa"))
-__GOODBOY = pooch.create(
-    __data_path, base_url="https://librosa.org/data/audio/", registry=None
-)
+__GOODBOY = pooch.create(__data_path, base_url="https://librosa.org/data/audio/", registry=None)
 
 
 @contextlib.contextmanager
 def _resource_file(package: str, resource: str):
     """Provide a context manager for accessing resources in a package.
 
-    It acts as a shim to provide a consistent interface for accessing resources
-    since the 3.9 series deprecated the "path" method in favor of the "files" method.
+    This previously served as a shim wrapper to support Python < 3.9,
+    but now it's a convenience function to simplify path mangling.
     """
-    if sys.version_info < (3, 9):
-        with resources.path(package, resource) as path:
-            yield path
-
-    else:
-        with resources.as_file(resources.files(package).joinpath(resource)) as path:
-            yield path
+    with resources.as_file(resources.files(package).joinpath(resource)) as path:
+        yield path
 
 
 with _resource_file("librosa.util.example_data", "registry.txt") as reg:
     __GOODBOY.load_registry(str(reg))
     # We want to bypass version checks here to allow asynchronous updates for new releases
-    __GOODBOY.registry['version_index.msgpack'] = None
+    __GOODBOY.registry["version_index.msgpack"] = None
+    __GOODBOY.registry["bib_index.msgpack"] = None
 
-with _resource_file("librosa.util.example_data", "index.json") as index:
-    with index.open("r") as _fdesc:
-        __TRACKMAP = json.load(_fdesc)
+with _resource_file("librosa.util.example_data", "index.json") as index, index.open("r") as _fdesc:
+    __TRACKMAP = json.load(_fdesc)
 
 
-def example(key: str, *, hq: bool = False) -> str:
+def example(key: str, *, hq: bool = False, url: bool = False) -> str:
     """Retrieve the example recording identified by 'key'.
 
     The first time an example is requested, it will be downloaded from
@@ -75,7 +67,7 @@ def example(key: str, *, hq: bool = False) -> str:
     an environment variable ``LIBROSA_DATA_DIR`` prior to importing librosa:
 
     >>> import os
-    >>> os.environ['LIBROSA_DATA_DIR'] = '/path/to/store/data'
+    >>> os.environ["LIBROSA_DATA_DIR"] = "/path/to/store/data"
     >>> import librosa
 
     Parameters
@@ -85,37 +77,44 @@ def example(key: str, *, hq: bool = False) -> str:
     hq : bool
         If ``True``, return the high-quality version of the recording.
         If ``False``, return the 22KHz mono version of the recording.
+    url : bool
+        If ``True``, return the URL to the example file instead of the local path.
+        If ``False`` (default), return the local path to the example file.
 
     Returns
     -------
     path : str
-        The path to the requested example file
-
-    Examples
-    --------
-    Load "Hungarian Dance #5" by Johannes Brahms
-
-    >>> y, sr = librosa.load(librosa.example('brahms'))
-
-    Load "Vibe Ace" by Kevin MacLeod (the example previously packaged with librosa)
-    in high-quality mode
-
-    >>> y, sr = librosa.load(librosa.example('vibeace', hq=True))
+        The path or remote URL to the requested example file
 
     See Also
     --------
     librosa.util.list_examples
     pooch.os_cache
+
+    Examples
+    --------
+    Load "Hungarian Dance #5" by Johannes Brahms
+
+    >>> y, sr = librosa.load(librosa.example("brahms"))
+
+    Load "Vibe Ace" by Kevin MacLeod (the example previously packaged with librosa)
+    in high-quality mode
+
+    >>> y, sr = librosa.load(librosa.example("vibeace", hq=True))
     """
     if key not in __TRACKMAP:
-        raise ParameterError(f"Unknown example key: {key}")
+        raise ParameterKeyError(f"Unknown example key: {key}")
 
     if hq:
         ext = ".hq.ogg"
     else:
         ext = ".ogg"
 
-    return str(__GOODBOY.fetch(__TRACKMAP[key]["path"] + ext))
+    remote_url = __TRACKMAP[key]["path"] + ext
+    if url:
+        return str(__GOODBOY.base_url + remote_url)
+    else:
+        return str(__GOODBOY.fetch(remote_url))
 
 
 ex = example
@@ -144,7 +143,24 @@ def list_examples() -> None:
         print(f"{key:10}\t{__TRACKMAP[key]['desc']}")
 
 
-def example_info(key: str) -> None:
+def _resolve_license_url(spdx_id: str) -> str | None:
+    """Dynamically map SPDX identifiers to canonical Creative Commons URLs."""
+    spdx_id = spdx_id.upper()
+    if spdx_id == "CC0-1.0":
+        return "https://creativecommons.org/publicdomain/zero/1.0/"
+    if spdx_id == "CC-PDM-1.0":
+        return "https://creativecommons.org/publicdomain/mark/1.0/"
+
+    if spdx_id.startswith("CC-"):
+        parts = spdx_id.split("-")[1:]
+        if len(parts) >= 2:
+            version = parts[-1]
+            variant = "-".join(parts[:-1]).lower()
+            return f"https://creativecommons.org/licenses/{variant}/{version}/"
+    return None
+
+
+def example_info(key: str, *, html: bool = False) -> str | None:
     """Display licensing and metadata information for the given example recording.
 
     The first time an example is requested, it will be downloaded from
@@ -161,6 +177,15 @@ def example_info(key: str) -> None:
     ----------
     key : str
         The identifier for the recording (see `list_examples`)
+    html : bool
+        If ``True``, return the information in HTML format.
+        If ``False``, print the information in plain text format.
+
+    Returns
+    -------
+    info : str or None
+        If `html` is ``True``, return the HTML formatted string.
+        Otherwise, no return value.
 
     See Also
     --------
@@ -169,53 +194,75 @@ def example_info(key: str) -> None:
     pooch.os_cache
     """
     if key not in __TRACKMAP:
-        raise ParameterError(f"Unknown example key: {key}")
+        raise ParameterKeyError(f"Unknown example key: {key}")
 
-    license_file = __GOODBOY.fetch(__TRACKMAP[key]["path"] + ".txt")
+    license_file = __GOODBOY.fetch(__TRACKMAP[key]["path"] + ".toml")
 
-    with open(license_file, "r") as fdesc:
-        print(f"{key:10s}\t{__TRACKMAP[key]['desc']:s}")
-        print("-" * 68)
-        for line in fdesc:
-            print(line)
+    with open(license_file, "rb") as fdesc:
+        data = tomllib.load(fdesc)
+
+    title = data["title"]
+    attribution = data["attribution"]
+    description = data["description"]
+    spdx_id = data["license"]
+    corpus = data.get("corpus", None)
+    url = data.get("url", None)
+
+    if html:
+        title_h = html_lib.escape(title)
+        attr_h = html_lib.escape(attribution)
+        desc_h = html_lib.escape(description).replace("\n", "<br>")
+        spdx_h = html_lib.escape(spdx_id)
+
+        corpus_h = ""
+        if corpus:
+            corpus_h = f"<div><strong>Corpus:</strong> {html_lib.escape(corpus)}</div>"
+        url_h = ""
+        if url:
+            url_h = f'<div><strong>Source:</strong> <a href="{html_lib.escape(url)}">{html_lib.escape(url)}</a></div>'
+
+        license_url = _resolve_license_url(spdx_h)
+        license_html = f'<a href="{license_url}">{spdx_h}</a>' if license_url else spdx_h
+
+        return f"""
+            <div class="sd-card sd-shadow-sm sd-mb-2">
+                <div class="sd-card-header sd-font-weight-bold sd-fs-5">
+                    {title_h}
+                </div>
+                <div class="sd-card-body sd-p-3">
+                    <div class="sd-card-text sd-text-muted sd-fs-6">
+                        <strong>By:</strong> {attr_h} | <strong>License:</strong> {license_html}{url_h}
+                    </div>
+                    {corpus_h}
+                    <details>
+                        <summary>Description</summary>
+                        <p class="sd-card-text sd-mb-2">{desc_h}</p>
+                    </details>
+                </div>
+            </div>
+        """
+    else:
+        lines = [title, "=" * len(title), f"Attribution: {attribution}"]
+        if corpus:
+            lines.append(f"Corpus:      {corpus}")
+        lines.append(f"License:     {spdx_id}")
+        if url:
+            lines.append(f"Source:      {url}")
+        lines.extend(["", description.strip()])
+        print("\n".join(lines))
+        return None
 
 
 def find_files(
-    directory: Union[str, os.PathLike[Any]],
+    directory: str | os.PathLike[Any],
     *,
-    ext: Optional[Union[str, List[str]]] = None,
+    ext: str | list[str] | None = None,
     recurse: bool = True,
     case_sensitive: bool = False,
-    limit: Optional[int] = None,
+    limit: int | None = None,
     offset: int = 0,
-) -> List[str]:
+) -> list[str]:
     """Get a sorted list of (audio) files in a directory or directory sub-tree.
-
-    Examples
-    --------
-    >>> # Get all audio files in a directory sub-tree
-    >>> files = librosa.util.find_files('~/Music')
-
-    >>> # Look only within a specific directory, not the sub-tree
-    >>> files = librosa.util.find_files('~/Music', recurse=False)
-
-    >>> # Only look for mp3 files
-    >>> files = librosa.util.find_files('~/Music', ext='mp3')
-
-    >>> # Or just mp3 and ogg
-    >>> files = librosa.util.find_files('~/Music', ext=['mp3', 'ogg'])
-
-    >>> # Only get the first 10 files
-    >>> files = librosa.util.find_files('~/Music', limit=10)
-
-    >>> # Or last 10 files
-    >>> files = librosa.util.find_files('~/Music', offset=-10)
-
-    >>> # Avoid including search patterns in the path string
-    >>> import glob
-    >>> directory = '~/[202206] Music'
-    >>> directory = glob.escape(directory)  # Escape the special characters
-    >>> files = librosa.util.find_files(directory)
 
     Parameters
     ----------
@@ -227,12 +274,12 @@ def find_files(
 
         Default: ``['aac', 'au', 'flac', 'm4a', 'mp3', 'ogg', 'wav']``
 
-    recurse : boolean
+    recurse : bool
         If ``True``, then all subfolders of ``directory`` will be searched.
 
         Otherwise, only ``directory`` will be searched.
 
-    case_sensitive : boolean
+    case_sensitive : bool
         If ``False``, files matching upper-case version of
         extensions will be included.
 
@@ -248,6 +295,32 @@ def find_files(
     -------
     files : list of str
         The list of audio files.
+
+    Examples
+    --------
+    >>> # Get all audio files in a directory sub-tree
+    >>> files = librosa.util.find_files("~/Music")
+
+    >>> # Look only within a specific directory, not the sub-tree
+    >>> files = librosa.util.find_files("~/Music", recurse=False)
+
+    >>> # Only look for mp3 files
+    >>> files = librosa.util.find_files("~/Music", ext="mp3")
+
+    >>> # Or just mp3 and ogg
+    >>> files = librosa.util.find_files("~/Music", ext=["mp3", "ogg"])
+
+    >>> # Only get the first 10 files
+    >>> files = librosa.util.find_files("~/Music", limit=10)
+
+    >>> # Or last 10 files
+    >>> files = librosa.util.find_files("~/Music", offset=-10)
+
+    >>> # Avoid including search patterns in the path string
+    >>> import glob
+    >>> directory = "~/[202206] Music"
+    >>> directory = glob.escape(directory)  # Escape the special characters
+    >>> files = librosa.util.find_files(directory)
     """
     if ext is None:
         ext = ["aac", "au", "flac", "m4a", "mp3", "ogg", "wav"]
@@ -282,7 +355,7 @@ def find_files(
     return files
 
 
-def __get_files(dir_name: Union[str, os.PathLike[Any]], extensions: Set[str]):
+def __get_files(dir_name: str | os.PathLike[Any], extensions: set[str]):
     """Get a list of files in a single directory"""
     # Expand out the directory
     dir_name = os.path.abspath(os.path.expanduser(dir_name))
@@ -296,13 +369,17 @@ def __get_files(dir_name: Union[str, os.PathLike[Any]], extensions: Set[str]):
     return myfiles
 
 
-def cite(version: Optional[str]=None) -> str:
-    """Print the citation information for librosa.
+def cite(version: str | None = None, *, bib: bool = False) -> str:
+    r"""Print the citation information for librosa.
 
     Parameters
     ----------
     version : str or None
         The version of librosa to cite. If None, the current version is used.
+
+    bib : bool
+        If True, return the BibTeX entry for the given version of librosa.
+        If False (default), return the DOI for the given version of librosa.
 
     Returns
     -------
@@ -311,25 +388,44 @@ def cite(version: Optional[str]=None) -> str:
 
     Raises
     ------
-    ParameterError
+    ParameterValueError
         If the requested version is not found in the citation index.
 
     Examples
     --------
     >>> librosa.cite("0.10.1")
     "https://doi.org/10.5281/zenodo.8252662"
+
+    >>> bib = librosa.cite("0.11.0", bib=True)
+    >>> print(bib[:140], "...")
+    @misc{https://doi.org/10.5281/zenodo.15006942,
+      doi = {10.5281/ZENODO.15006942},
+      url = {https://zenodo.org/doi/10.5281/zenodo.15006942},
+     ...
     """
     if version is None:
         version = librosa_version
 
     version_data = __GOODBOY.fetch("version_index.msgpack")
     with open(version_data, "rb") as fdesc:
-        version_index = msgpack.load(fdesc)
+        version_index: dict[str, str] = msgpack.load(fdesc)
 
     if version not in version_index:
         if "dev" in version:
-            raise ParameterError(f"Version {version} is not yet released and therefore does not yet have a citable DOI.")
+            raise ParameterValueError(
+                f"Version {version} is not yet released and therefore does not yet have a citable DOI."
+            )
         else:
-            raise ParameterError(f"Version {version} not found in the citation index")
+            raise ParameterValueError(f"Version {version} not found in the citation index")
+
+    if bib:
+        bib_data = __GOODBOY.fetch("bib_index.msgpack")
+        with open(bib_data, "rb") as fdesc:
+            bib_index: dict[str, str] = msgpack.load(fdesc)
+
+        try:
+            return bib_index[version]
+        except KeyError as exc:
+            raise ParameterValueError(f"No BibTeX entry found for version {version}.") from exc
 
     return f"https://doi.org/{version_index[version]}"

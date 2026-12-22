@@ -1,71 +1,97 @@
 name: lint_python
-on: [pull_request, push]
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions: 
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint_python:
     name: "Lint and code analysis"
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - os: ubuntu-latest
-            python-version: "3.11"
-            channel-priority: "flexible"
-            envfile: ".github/environment-lint.yml"
+    env:
+      MPLBACKEND: Agg
     steps:
-    - uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-    - name: Cache conda
-      uses: actions/cache@v4
-      env:
-        CACHE_NUMBER: 0
-      with:
-        path: ~/conda_pkgs_dir
-        key: ${{ runner.os }}-${{ matrix.python-version }}-conda-${{ env.CACHE_NUMBER }}-${{ hashFiles( matrix.envfile ) }}
-    - name: Install conda environmnent
-      uses: conda-incubator/setup-miniconda@v3
-      with: 
-        auto-update-conda: false
-        python-version: ${{ matrix.python-version }}
-        add-pip-as-python-dependency: true
-        auto-activate-base: false
-        activate-environment: lint
-        # mamba-version: "*"
-        channel-priority: ${{ matrix.channel-priority }}
-        environment-file: ${{ matrix.envfile }}
-        use-only-tar-bz2: false 
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-    - name: Conda info
-      shell: bash -l {0}
+    - name: Setup Micromamba
+      uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3
+      with:
+        environment-name: lint
+        create-args: >-
+          python=3.14
+        cache-downloads: true
+
+    - name: Setup uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        enable-cache: true
+        cache-dependency-glob: "pyproject.toml"
+
+    - name: Install lint dependencies
+      shell: bash -el {0}
       run: |
-        conda info -a
-        conda list
+        # mypy 2.5.0 reports new errors in the upstream 1.1.0 type checks.
+        uv pip install --prefix "$CONDA_PREFIX" -e . --group lint "mypy==2.4.1"
+        micromamba info
+        uv pip list --prefix "$CONDA_PREFIX"
 
     - name: Spell check
-      shell: bash -l {0}
-      run: codespell --ignore-words-list="ba,trough,ue" --skip="*demo.ipynb,./AUTHORS.md,./docs/changelog.rst"
+      shell: bash -el {0}
+      run: codespell --ignore-words-list="ba,trough,ue,Shepard" --skip="*demo.ipynb,./AUTHORS.md,./docs/changelog.rst"
 
-    - name: Security check
-      shell: bash -l {0}
-      run: bandit --recursive --skip B101,B110 .
+    - name: Formatting check on package
+      shell: bash -el {0}
+      run: ruff format --check librosa
 
-    - name: Style check
-      shell: bash -l {0}
-      run: python -m flake8 librosa
+    - name: Formatting check on docs
+      shell: bash -el {0}
+      run: ruff format --check docs
+
+    - name: Formatting check on tests
+      shell: bash -el {0}
+      run: ruff format --check tests
+
+    - name: Formatting check on scripts
+      shell: bash -el {0}
+      run: ruff format --check scripts
+
+    - name: Linting check
+      shell: bash -el {0}
+      run: ruff check --output-format=github librosa
+
+    - name: Linting check on tests
+      shell: bash -el {0}
+      run: ruff check --output-format=github tests
+
+    - name: Linting check on docs
+      shell: bash -el {0}
+      run: ruff check --output-format=github docs
+
+    - name: Docstring formatting check  
+      shell: bash -el {0}
+      run: numpydoc lint librosa/*.py librosa/*/*.py
     
-    - name: Docstring check  
-      shell: bash -l {0}
-      run: python -m velin --check librosa
-    
-    - name: Docstring style check
-      shell: bash -l {0}
-      run: python -m pydocstyle librosa
-
     - name: Type check package
-      shell: bash -l {0}
+      shell: bash -el {0}
       run: python -m mypy --pretty librosa
+
+    - name: Type check implementations (stubs hidden)
+      shell: bash -el {0}
+      run: python scripts/mypy_impl.py
+
+    - name: Check stubs against runtime
+      shell: bash -el {0}
+      run: python -m mypy.stubtest librosa --allowlist stubtest_allowlist.txt --mypy-config-file pyproject.toml
     
     - name: Type check tests
-      shell: bash -l {0}
+      shell: bash -el {0}
       run: python -m mypy --pretty tests

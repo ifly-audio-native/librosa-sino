@@ -8,16 +8,23 @@ on:
     branches:
     - main
 
-permissions:
+permissions: 
   contents: read
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: True
 
+env:
+    # Channel that provides native win-arm64 conda packages
+    WIN_ARM64_CONDA_CHANNEL: bootstrap-win-arm64-round-2-native
+    MPLBACKEND: Agg
+
 jobs:
     test:
-        name: "Python ${{ matrix.python-version }} on ${{ matrix.os }}"
+        name: >-
+          Python ${{ matrix.python-version }} on ${{ matrix.os }}
+          ${{ matrix.variant && format(' - {0}', matrix.variant) || '' }}
         runs-on: ${{ matrix.os }}
 
         strategy:
@@ -25,55 +32,61 @@ jobs:
             matrix:
                 include:
                     - os: ubuntu-latest
-                      python-version: "3.8"
-                      envfile: ".github/environment-minimal.yml"
-                      channel-priority: "flexible"
-                      name: "Minimal dependencies"
+                      python-version: "3.13"
+                      variant: "minimal"
+                      coverage: false
+                      cache_data: true
 
                     - os: ubuntu-latest
-                      python-version: "3.9"
-                      channel-priority: "strict"
-                      envfile: ".github/environment-ci.yml"
+                      python-version: "3.13"
+                      coverage: false
+                      cache_data: true
 
                     - os: ubuntu-latest
-                      python-version: "3.10"
-                      channel-priority: "strict"
-                      envfile: ".github/environment-ci.yml"
-
-                    - os: ubuntu-latest
-                      python-version: "3.11"
-                      channel-priority: "strict"
-                      envfile: ".github/environment-ci.yml"
-
-                    - os: ubuntu-latest
-                      python-version: "3.12"
-                      channel-priority: "strict"
-                      envfile: ".github/environment-ci.yml"
+                      python-version: "3.14"
+                      coverage: false
+                      cache_data: true
 
                     - os: ubuntu-24.04-arm
-                      python-version: "3.13"
-                      channel-priority: "strict"
-                      envfile: ".github/environment-ci.yml"
+                      python-version: "3.15"
+                      coverage: false
+                      cache_data: true
 
                     - os: ubuntu-latest
-                      python-version: "3.13"
-                      channel-priority: "strict"
-                      envfile: ".github/environment-ci.yml"
+                      python-version: "3.15"
+                      coverage: true
+                      cache_data: false
 
                     - os: macos-latest
-                      python-version: "3.13"
-                      channel-priority: "flexible"
-                      envfile: ".github/environment-ci.yml"
+                      python-version: "3.15"
+                      coverage: true
+                      cache_data: true
 
                     - os: windows-latest
-                      python-version: "3.13"
-                      channel-priority: "strict"
-                      envfile: ".github/environment-ci.yml"
+                      python-version: "3.15"
+                      coverage: true
+                      cache_data: true
 
+                    - os: windows-11-arm
+                      python-version: "3.14"  # FIXME: bump this when llvmlite starts working on win11-arm64
+                      win_arm64: true
+                      coverage: true
+                      cache_data: true
         steps:
-        - uses: actions/checkout@v4
+        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+        - name: Checkout example audio data
+          if: ${{ matrix.cache_data }}
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
           with:
-            submodules: true
+            repository: librosa/data
+            path: librosa-data
+
+        - name: Configure example audio data cache
+          if: ${{ matrix.cache_data }}
+          shell: bash
+          run: |
+            echo "LIBROSA_DATA_DIR=${{ github.workspace }}/librosa-data/audio" >> "$GITHUB_ENV"
 
         - name: Create short temp directory (Windows only)
           if: runner.os == 'Windows'
@@ -87,51 +100,100 @@ jobs:
             echo "TEMP=C:\tmp" >> $env:GITHUB_ENV
           shell: pwsh
 
-        - name: Install OS dependencies
-          shell: bash -l {0}
-          run: |
-            case "${{ runner.os }}" in
-            Linux)
-              sudo apt-get update -yy
-              sudo apt-get install -yy  libsamplerate0
-              ;; 
-            macOS)
-              brew install libsamplerate
-              ;;
-            esac
+        - name: Setup Micromamba
+          if: ${{ !matrix.win_arm64 }}
+          uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3
+          with:
+            environment-name: test
+            condarc: |
+              channels:
+                - conda-forge
+            create-args: >-
+              python=${{ matrix.python-version }}
+              ffmpeg
+              libsndfile
+            cache-downloads: true
 
-        - name: Cache conda
-          uses: actions/cache@v4
+        - name: Set up conda-standalone (Windows ARM64)
+          if: ${{ matrix.win_arm64 }}
+          uses: conda-incubator/setup-conda-standalone@81e6787412ec26080799a19e61bec407502021ed # v0.1.1
+          with:
+            channel: ${{ env.WIN_ARM64_CONDA_CHANNEL }}
+            conda-standalone-version: 26.3.2.post1
+            destination-directory: ${{ runner.temp }}/conda-standalone
+
+        - name: Create and populate conda env (Windows ARM64)
+          if: ${{ matrix.win_arm64 }}
+          shell: bash -elx {0}
           env:
-            # Increase this value to reset cache if etc/example-environment.yml has not changed
-            CACHE_NUMBER: 0
-          with:
-            path: ~/conda_pkgs_dir
-            key: ${{ runner.os }}-${{ runner.arch }}-${{ matrix.python-version }}-conda-${{ env.CACHE_NUMBER }}-${{ hashFiles( matrix.envfile ) }}
-
-        - name: Install Conda environment
-          uses: conda-incubator/setup-miniconda@v3
-          with:
-            auto-update-conda: true
-            python-version: ${{ matrix.python-version }}
-            add-pip-as-python-dependency: true
-            auto-activate-base: false
-            activate-environment: test
-            channel-priority: ${{ matrix.channel-priority }}
-            environment-file: ${{ matrix.envfile }}
-            use-only-tar-bz2: false # IMPORTANT: This needs to be set for caching to work properly!
-
-        - name: Conda info
-          shell: bash -l {0}
+            CONDA_CHANNELS: ${{ env.WIN_ARM64_CONDA_CHANNEL }},conda-forge,defaults
           run: |
-            conda info -a
-            conda list
+            TEST_PREFIX="${RUNNER_TEMP}/conda-envs/test"
+            "${CONDA_EXE}" create --yes --prefix "${TEST_PREFIX}" \
+              -c "${WIN_ARM64_CONDA_CHANNEL}" -c conda-forge -c defaults \
+              python=${{ matrix.python-version }} pip soxr-python libsndfile
+            echo "CONDA_PREFIX=${TEST_PREFIX}" >> "${GITHUB_ENV}"
+            echo "${TEST_PREFIX}" >> "${GITHUB_PATH}"
+            echo "${TEST_PREFIX}/Scripts" >> "${GITHUB_PATH}"
+            echo "${TEST_PREFIX}/Library/bin" >> "${GITHUB_PATH}"
+
+        - name: Setup uv
+          if: ${{ !matrix.win_arm64 }}
+          uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+          with:
+            enable-cache: true
+            cache-dependency-glob: "pyproject.toml"
+
+        - name: Install librosa and test dependencies
+          shell: bash -el {0}
+          run: |
+            if [ "${{ matrix.win_arm64 }}" == "true" ]; then
+              python -m pip install --upgrade-strategy only-if-needed -e ".[tests]"
+            elif [ "${{ matrix.variant }}" == "minimal" ]; then
+              uv pip install --prefix "$CONDA_PREFIX" --resolution=lowest-direct -e ".[tests]"
+            else
+              uv pip install --prefix "$CONDA_PREFIX" -e ".[tests]"
+            fi
+
+        - name: Environment info
+          shell: bash -el {0}
+          run: |
+            if [ "${{ matrix.win_arm64 }}" == "true" ]; then
+              "${CONDA_EXE}" info -a
+              "${CONDA_EXE}" list
+            else
+              micromamba info
+              uv pip list --prefix "$CONDA_PREFIX"
+            fi
             python -c "import scipy; scipy.show_config()"
 
-        - name: Install librosa
-          shell: bash -l {0}
-          run: python -m pip install --upgrade-strategy only-if-needed -e .[tests]
-
         - name: Run pytest
-          shell: bash -l {0}
-          run: pytest
+          shell: bash -el {0}
+          run: |
+            if [ "${{ matrix.coverage }}" == "true" ]; then
+              pytest --cov=librosa --cov-report=term-missing --cov-report=xml --mpl-results-path=mpl_image_results/
+            else
+              pytest --mpl-results-path=mpl_image_results/
+            fi
+
+        - name: Prepare artifact directory structure
+          if: failure() && hashFiles('mpl_image_results/**') != ''
+          id: prep_artifact
+          run: |
+            PR_NUM="${{ github.event.pull_request.number || github.run_id }}"
+            ART_NAME="mpl-test-results-${{ runner.os }}--${{ runner.arch }}--${{ matrix.python-version }}-PR${PR_NUM}"
+            
+            mkdir -p "_artifact_stage/$ART_NAME"
+            mv mpl_image_results/* "_artifact_stage/$ART_NAME/"
+          
+            echo "art_name=$ART_NAME" >> "$GITHUB_OUTPUT"
+
+        - name: Upload image comparison failures if any
+          if: failure() && steps.prep_artifact.outputs.art_name != ''
+          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          with:
+            name: ${{ steps.prep_artifact.outputs.art_name }}
+            path: _artifact_stage/
+            retention-days: 7
+            compression-level: 0
+            overwrite: true

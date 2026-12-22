@@ -1,22 +1,29 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """Version info"""
 
-import sys
 import importlib
+import importlib.metadata
+import sys
 
-short_version = "0.11"
-version = "0.11.0"
+short_version = "1.1.0"
+version = "1.1.0"
 
 
-def __get_mod_version(modname):
+def __get_mod_version(modname: str) -> str | None:
     try:
-        if modname in sys.modules:
-            mod = sys.modules[modname]
+        dist_name = "scikit-learn" if modname == "sklearn" else modname
+        return importlib.metadata.version(dist_name)
+    except (importlib.metadata.PackageNotFoundError, ValueError):
+        pass
+
+    try:
+        name = "IPython" if modname.lower() == "ipython" else modname.replace("-", "_")
+        if name in sys.modules:
+            mod = sys.modules[name]
         else:
-            mod = importlib.import_module(modname)
+            mod = importlib.import_module(name)
         try:
-            return mod.__version__
+            return str(mod.__version__)
         except AttributeError:
             return "installed, no version number available"
 
@@ -27,17 +34,15 @@ def __get_mod_version(modname):
 def show_versions() -> None:
     """Return the version information for all librosa dependencies."""
     core_deps = [
-        "audioread",
         "numpy",
         "scipy",
-        "sklearn",
+        "scikit-learn",
         "joblib",
         "decorator",
         "numba",
         "soundfile",
         "pooch",
         "soxr",
-        "typing_extensions",
         "lazy_loader",
         "msgpack",
     ]
@@ -45,20 +50,27 @@ def show_versions() -> None:
     extra_deps = [
         "numpydoc",
         "sphinx",
-        "sphinx_rtd_theme",
+        "pydata-sphinx-theme",
         "matplotlib",
-        "sphinx_multiversion",
-        "sphinx_gallery",
-        "mir_eval",
+        "sphinx-gallery",
+        "sphinx-design",
+        "sphinxcontrib-googleanalytics",
+        "sphinx-copybutton",
+        "sphinxcontrib-mermaid",
+        "sphinxcontrib-svg2pdfconverter",
+        "umap-learn",
+        "pandas",
+        "myst-parser",
+        "mir-eval",
         "ipython",
-        "sphinxcontrib.rsvgconverter",
+        "sounddevice",
         "pytest",
-        "pytest_mpl",
-        "pytest_cov",
+        "pytest-mpl",
+        "pytest-cov",
         "samplerate",
         "resampy",
         "presets",
-        "packaging",
+        "scipy-stubs",
     ]
 
     print("INSTALLED VERSIONS")
@@ -66,7 +78,7 @@ def show_versions() -> None:
     print(f"python: {sys.version}\n")
     print(f"librosa: {version}\n")
     for dep in core_deps:
-        print("{}: {}".format(dep, __get_mod_version(dep)))
-    print("")
+        print(f"{dep}: {__get_mod_version(dep)}")
+    print()
     for dep in extra_deps:
-        print("{}: {}".format(dep, __get_mod_version(dep)))
+        print(f"{dep}: {__get_mod_version(dep)}")

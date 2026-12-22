@@ -149,7 +149,7 @@ or timestamps.
 
 
 **Self- and cross-similarity matrices**, as computed by `librosa.segment.recurrence_matrix` have limited multi-channel support.
-This is because the output objects may be sparse data structures (such as `scipy.sparse.csr_matrix`) which do not generalize to more than two dimensions.
+This is because the output objects may be sparse data structures (such as `scipy.sparse.csr_array`) which do not generalize to more than two dimensions.
 These functions still accept multi-channel input, but flatten the leading dimensions
 (channels) when comparing features between different time-steps.
 If independent similarity matrices are desired, it is recommended to process each
@@ -188,15 +188,3 @@ leading dimensions, corresponding first to track and then to channel within the
 track.
 In theory, any number of leading dimensions can be used, though caution should be
 exercised to minimize memory consumption.
-
-
-Note that although many functions preserve channel independence, this is not
-guaranteed in general.
-For example, decibel scaling by `librosa.amplitude_to_db` will compare each channel
-to a reference value which may be derived from *all channels simultaneously*.
-This can lead to differences in behavior when processing channels independently or
-simultaneously as a multi-channel input.
-Functions which guarantee channel-wise independence are documented accordingly.
-
-
-
